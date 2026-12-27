@@ -25,7 +25,7 @@
 //! - (A) an output that IS a state variable reads the node it minted: `state_function : "<node>"`;
 //! - (B) an output whose regions reference a state node carries `state_function : "<expr>"` over those
 //!   nodes — an output that is a plain or negated single state node is rendered this way, by the
-//!   ordinary function renderer, as a plain or negated literal (e.g. `!Q_st`) (Liberty UG Vol.1
+//!   ordinary function renderer, as a plain or negated literal (e.g. `Q_st'`) (Liberty UG Vol.1
 //!   p.5-31, and the `pin(QNZ){state_function:"QN"}` / feedthrough `pin(Y){state_function:"A"}`
 //!   examples on p.5-33).
 //!   (A) is the special case of this where the expression is the bare node, and the two emit identically;
@@ -46,7 +46,7 @@ use liberty_parser::{
 use std::collections::HashMap;
 use std::fmt;
 
-use espresso_logic::{Anonymous, BoolExpr, Cover, Symbol};
+use espresso_logic::{Anonymous, BoolExpr, Cover, LibertySyntax, Symbol};
 
 use crate::emit::statetable::{build_state_model, EdgeRow, EdgeTok, Next, StateModel};
 use crate::logic::regions::StateRegions;
@@ -172,11 +172,11 @@ fn input_pin(name: &str) -> Group {
 /// output's logic can never be emitted on an internal pin, nor a node binding as an output's function.
 enum PinLogic {
     /// `direction : output; function : "<expr>"` — a combinational output over primary inputs.
-    Function(BoolExpr),
+    Function(BoolExpr<LibertySyntax>),
     /// `direction : output; state_function : "<expr>"` — an output's value as an expression over the
     /// statetable's nodes and input pins. A state output reads its own minted node; a dependent output
     /// reads the nodes it is a function of.
-    StateFunction(BoolExpr),
+    StateFunction(BoolExpr<LibertySyntax>),
     /// `direction : internal; internal_node : "<node>"` — a state-table node with no external pin,
     /// anchoring its column to a port (Liberty UG Vol.1 `pin(n1)` example). Both a genuine internal
     /// state node and the node minted for a state output take this form.
@@ -185,7 +185,7 @@ enum PinLogic {
 
 /// `pin (<name>) { direction : <dir>; <attr> : "<value>"; }` — the one constructor for every pin that
 /// carries logic, with [`PinLogic`] fixing `<dir>` and `<attr>` together. This is where a pin's logic
-/// becomes text: an expression writes itself, `BoolExpr`'s own rendering being Liberty's spelling.
+/// becomes text: an expression writes itself, in the [`LibertySyntax`] its type carries.
 fn logic_pin(name: &str, logic: PinLogic) -> Group {
     let (dir, attr, value) = match logic {
         PinLogic::Function(expr) => ("output", "function", expr.to_string()),
@@ -208,7 +208,7 @@ fn classify_output(name: &Symbol, sr: &StateRegions, model: &StateModel) -> PinL
         // (A) This output IS a state variable: `state_function` states the pin's output logic — the
         // bare node it minted, which the output's own internal pin anchors. (Its cols may reference
         // other nodes, so this must be checked before the state-dependence predicate below.)
-        PinLogic::StateFunction(BoolExpr::var(node))
+        PinLogic::StateFunction(BoolExpr::var(node).as_syntax())
     } else if sr.cols.iter().any(|c| model.node_of(c).is_some()) {
         // (B) This output DEPENDS on a state node — a state_function over the table's nodes.
         PinLogic::StateFunction(function_expr(sr, Some(model)))
@@ -383,9 +383,9 @@ impl fmt::Display for Level {
 /// expression is rebuilt over the node names directly; a column the table has no node for (a primary
 /// input) keeps its own name. Pass `None` only where the cell has no statetable at all and every column
 /// is therefore a primary input.
-fn function_expr(sr: &StateRegions, model: Option<&StateModel>) -> BoolExpr {
+fn function_expr(sr: &StateRegions, model: Option<&StateModel>) -> BoolExpr<LibertySyntax> {
     if sr.on.num_cubes() == 0 {
-        return BoolExpr::constant(false);
+        return BoolExpr::constant(false).as_syntax();
     }
     let nodes = sr
         .on
@@ -398,6 +398,7 @@ fn function_expr(sr: &StateRegions, model: Option<&StateModel>) -> BoolExpr {
     over_nodes
         .to_expr_by_index(0)
         .expect("a region cover with cubes carries the single anonymous output they assert")
+        .as_syntax()
 }
 
 #[cfg(test)]
@@ -720,7 +721,7 @@ Y = "A*D"
         // The genuine output is untouched.
         let y = find_pin(cellg, "Y");
         assert_eq!(attr_expr(y, "direction").as_deref(), Some("output"));
-        assert_eq!(attr_string(y, "function").as_deref(), Some("A & D"));
+        assert_eq!(attr_string(y, "function").as_deref(), Some("A * D"));
     }
 
     #[test]
@@ -848,7 +849,7 @@ Y = "!((CLK*L1 + !CLK*L2)*A)"
         // internal_node, never a folded master.
         let y = find_pin(cellg, "Y");
         let sf = attr_string(y, "state_function").expect("Y prints a state_function");
-        assert_eq!(sf, "Y_st | !A", "Y reads Y_st and A: {sf}");
+        assert_eq!(sf, "Y_st + A'", "Y reads Y_st and A: {sf}");
         assert!(!y.attributes.contains_key("internal_node"));
 
         // `Y_st` is a first-class internal-node pin.
@@ -949,7 +950,7 @@ Y = "!(A*B)"
         assert!(!lib.contains("statetable"));
         assert!(lib.contains("pin (Y)"));
         // NAND on-set = !(A*B), Espresso-minimised to the two cubes !B and !A.
-        assert!(lib.contains("function : \"!B | !A\";"));
+        assert!(lib.contains("function : \"B' + A'\";"));
         assert!(lib.contains("direction : output;"));
     }
 
@@ -970,12 +971,12 @@ Y = "A*B + !C"
         // minimised on-region this renders is that one cover, whichever order the cubes and their
         // literals come out in.
         let products: BTreeSet<BTreeSet<&str>> = f
-            .split(" | ")
-            .map(|product| product.split(" & ").collect())
+            .split(" + ")
+            .map(|product| product.split(" * ").collect())
             .collect();
         assert_eq!(
             products,
-            BTreeSet::from([BTreeSet::from(["A", "B"]), BTreeSet::from(["!C"])]),
+            BTreeSet::from([BTreeSet::from(["A", "B"]), BTreeSet::from(["C'"])]),
             "AOI renders its two essential primes: {f}"
         );
     }
@@ -1085,7 +1086,7 @@ Z = "A*B"
 
         // Z is combinational over inputs only: plain `function`, exactly `A*B`, nothing sequential.
         let z = find_pin(cellg, "Z");
-        assert_eq!(attr_string(z, "function").as_deref(), Some("A & B"));
+        assert_eq!(attr_string(z, "function").as_deref(), Some("A * B"));
         assert!(!z.attributes.contains_key("state_function"));
         assert!(!z.attributes.contains_key("internal_node"));
 
@@ -1173,9 +1174,9 @@ Qn = "!Q"
         assert!(!qc.attributes.contains_key("function"));
         assert!(!qc.attributes.contains_key("internal_node"));
 
-        // Qn is the negated feedthrough: state_function exactly `!Q_st`.
+        // Qn is the negated feedthrough: state_function exactly `Q_st'`.
         let qn = find_pin(cellg, "Qn");
-        assert_eq!(attr_string(qn, "state_function").as_deref(), Some("!Q_st"));
+        assert_eq!(attr_string(qn, "state_function").as_deref(), Some("Q_st'"));
         assert!(!qn.attributes.contains_key("function"));
         assert!(!qn.attributes.contains_key("internal_node"));
     }

@@ -12,13 +12,16 @@
 
 use std::fmt;
 
-use espresso_logic::{BoolExpr, Symbol};
+use espresso_logic::{BoolExpr, LibertySyntax, Symbol};
 
 use crate::emit::tcl::{Braced, IcColumn, VectorValue};
 // Private, deliberately: `PinEdge`'s own path is `crate::logic::arcs`, which its doc states it
 // serves alongside hazard detection, so this module uses it rather than re-exporting a second path.
 use crate::logic::arcs::{Edge, PinEdge};
 use crate::text::{Joined, Words};
+
+/// The condition a `-when` states, in the syntax Liberty writes a Boolean expression in.
+pub(crate) type Condition = BoolExpr<LibertySyntax>;
 
 /// The two pins one constraint block switches, and the edge each makes: the pin it names on
 /// `-related_pin` and the pin it names on `-pin`, in that order. A separation carries the pair it holds
@@ -83,7 +86,7 @@ pub struct Transition {
     pub(crate) columns: Vec<Column>,
     /// The context the block is characterised in, or `None` where it generalises over every context the
     /// transition was measured from.
-    pub(crate) when: Option<BoolExpr>,
+    pub(crate) when: Option<Condition>,
     pub(crate) related: PinEdge,
     pub(crate) output: PinEdge,
     /// The drive-strength aliases this one block speaks for.
@@ -95,7 +98,7 @@ pub struct Transition {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Toggle {
     pub(crate) columns: Vec<Column>,
-    pub(crate) when: Option<BoolExpr>,
+    pub(crate) when: Option<Condition>,
     pub(crate) pin: PinEdge,
     pub(crate) names: Vec<Symbol>,
 }
@@ -105,7 +108,7 @@ pub struct Toggle {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Separation {
     pub(crate) columns: Vec<Column>,
-    pub(crate) when: Option<BoolExpr>,
+    pub(crate) when: Option<Condition>,
     pub(crate) pins: RacingPins,
     /// The victim nodes the constraint is measured against, which Liberate is handed in one `-probe`.
     pub(crate) probe: Vec<Symbol>,
@@ -118,7 +121,7 @@ pub struct Separation {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Pulse {
     pub(crate) columns: Vec<Column>,
-    pub(crate) when: Option<BoolExpr>,
+    pub(crate) when: Option<Condition>,
     pub(crate) pin: PinEdge,
     pub(crate) probe: Vec<Symbol>,
     pub(crate) names: Vec<Symbol>,
@@ -132,7 +135,7 @@ pub struct Held {
     pub(crate) columns: Vec<LevelColumn>,
     /// The condition the cell rests under. A leakage block always carries one — it is the whole of what
     /// the bare form states — so a cell fixing no literal rests under the tautology `1`.
-    pub(crate) when: BoolExpr,
+    pub(crate) when: Condition,
     pub(crate) names: Vec<Symbol>,
 }
 
@@ -141,7 +144,7 @@ pub struct Held {
 /// alias group either — the one block names every alias of the cell.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Resting {
-    pub(crate) when: BoolExpr,
+    pub(crate) when: Condition,
     pub(crate) names: Vec<Symbol>,
 }
 
@@ -321,7 +324,7 @@ fn write_columns(f: &mut fmt::Formatter<'_>, columns: &[Column]) -> fmt::Result 
 }
 
 /// The `-when` line, or nothing where the block states no condition.
-fn write_when(f: &mut fmt::Formatter<'_>, when: Option<&BoolExpr>) -> fmt::Result {
+fn write_when(f: &mut fmt::Formatter<'_>, when: Option<&Condition>) -> fmt::Result {
     match when {
         Some(when) => writeln!(f, "\t-when \"{when}\" \\"),
         None => Ok(()),
@@ -469,7 +472,7 @@ pub(crate) mod tests {
     }
 
     /// A condition as the product of literals every `-when` here is built from.
-    fn when(lits: &[(&str, bool)]) -> BoolExpr {
+    fn when(lits: &[(&str, bool)]) -> Condition {
         let lits: Vec<Literal> = lits
             .iter()
             .map(|(var, positive)| Literal {
@@ -477,7 +480,7 @@ pub(crate) mod tests {
                 positive: *positive,
             })
             .collect();
-        product(&lits)
+        product(&lits).as_syntax()
     }
 
     /// The columns of a state-holding cell's `A B Q` block: `A` rises and takes `Q` with it, `B` is held
@@ -589,7 +592,7 @@ pub(crate) mod tests {
              \t-pinlist {CLK D M Q} \\\n\
              \t-ic \"0 $VDD 0 0\" \\\n\
              \t-vector {R R X X} \\\n\
-             \t-when \"!Q\" \\\n\
+             \t-when \"Q'\" \\\n\
              \t-related_pin CLK \\\n\
              \t-pin D \\\n\
              \t-probe {M Q} \\\n\
@@ -651,7 +654,7 @@ pub(crate) mod tests {
             "define_leakage \\\n\
              \t-pinlist {A B Q} \\\n\
              \t-vector {1 0 1} \\\n\
-             \t-when \"A & !B & Q\" \\\n\
+             \t-when \"A * B' * Q\" \\\n\
              \t",
             ["C2"],
         );
@@ -663,7 +666,7 @@ pub(crate) mod tests {
             when: when(&[("A", false), ("B", false), ("Q", false)]),
             names: names(&["C2"]),
         });
-        assert_writes(&block, "define_leakage -when \"!A & !B & !Q\" ", ["C2"]);
+        assert_writes(&block, "define_leakage -when \"A' * B' * Q'\" ", ["C2"]);
     }
 
     #[test]

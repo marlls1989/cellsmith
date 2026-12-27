@@ -33,6 +33,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Each artifact writes its Boolean expressions in its own language's syntax.** The `.v` model's
+  `assign` negates with `~` and spells a constant `1'b0`/`1'b1`. The `.lib`'s `function` and
+  `state_function`, and every `-when` in the arcs Tcl, use Liberty's `*`, `+` and postfix `'`: what was
+  `!A & B` is now `A' * B`. The functions stated are the same. Cell functions in the TOML spec are
+  read as before, and the hazard report on stderr keeps its `!A & B` form. Requires espresso-logic
+  5.7.0.
+
 - **A hazard is reported under its cause and its outcome, one report entry per cause.** A cause is
   what the timing is between — one input's edge on its own whose cascade rings around the cell's
   feedback, two inputs racing each other, or one input's own two edges — and an outcome is what the

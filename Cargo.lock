@@ -402,9 +402,9 @@ dependencies = [
 
 [[package]]
 name = "espresso-logic"
-version = "5.6.4"
+version = "5.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3009708f23a7cc1456cbd0310b9128f39fa5c4cb14b0e600e9c2ae912a305675"
+checksum = "f6231c4a8f5d741cc405becbdb4a5120a520074bb100efe64ff05425677ddf4f"
 dependencies = [
  "bindgen",
  "cc",

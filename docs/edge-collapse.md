@@ -258,7 +258,7 @@ support so its masters fold (§7).
 `Y`'s cone — so the register is factored out as a minted `Y_st = !M` (`δ_Y` cofactored at `A=1`, with
 `M = CLK*L1 + !CLK*L2`). `Y_st` is a dual-edge register capturing `!D` on both edges — the NAND read
 inverts the held content, and inversion is not special-cased — and `Y` becomes the read function
-`state_function` `Y_st + !A`, machine-equivalent to `!(M*A)`. That equivalence is proven by full reachable
+`state_function` `Y_st + A'`, machine-equivalent to `!(M*A)`. That equivalence is proven by full reachable
 state-space replay, not a literal SOP match (`assert_reads_faithful` in `src/logic/edge.rs`). `DETP` is
 the reuse case: its DET mux is buried in the declared cross-clock latch `T`, `Y`'s cofactored content `!T`
 matches `T` up to inversion, so `T` is reused and nothing is minted.

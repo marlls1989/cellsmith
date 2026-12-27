@@ -28,12 +28,12 @@ library (sequentials) {
       direction : input;
     }
     statetable ("CLK D", "Q_st M") {
-      table : "H - : - L : L - , \
-               L - : - - : N - , \
+      table : "H - : - - : - N , \
                L H : - - : - H , \
-               H - : - - : - N , \
                H - : - H : H - , \
-               L L : - - : - L";
+               L L : - - : - L , \
+               H - : - L : L - , \
+               L - : - - : N -";
     }
     pin (Q) {
       direction : output;
@@ -56,12 +56,12 @@ library (sequentials) {
       direction : input;
     }
     statetable ("CLK D", "Q_st M") {
-      table : "L L : - - : - L , \
-               L - : - - : N - , \
-               H - : - - : - N , \
+      table : "L H : - - : - H , \
+               H - : - H : H - , \
                H - : - L : L - , \
-               L H : - - : - H , \
-               H - : - H : H -";
+               H - : - - : - N , \
+               L L : - - : - L , \
+               L - : - - : N -";
     }
     pin (Q) {
       direction : output;
@@ -84,8 +84,8 @@ library (sequentials) {
       direction : input;
     }
     statetable ("CLK D", "M_st Q_st") {
-      table : "L H : - - : H - , \
-               H - : - - : N - , \
+      table : "H - : - - : N - , \
+               L H : - - : H - , \
                L L : - - : L - , \
                R H : - - : - H , \
                R L : - - : - L , \
@@ -117,8 +117,8 @@ library (sequentials) {
     }
     statetable ("CLK D", "Q_st T_st") {
       table : "L H : - - : - H , \
-               L L : - - : - L , \
                H - : - - : - N , \
+               L L : - - : - L , \
                R H : - - : H - , \
                R L : - - : L - , \
                ~R - : - - : N -";
@@ -564,9 +564,9 @@ library (sequentials) {
       direction : input;
     }
     statetable ("EN D", "Q_st") {
-      table : "H H : - : H , \
-               L - : - : N , \
-               H L : - : L";
+      table : "L - : - : N , \
+               H L : - : L , \
+               H H : - : H";
     }
     pin (Q) {
       direction : output;
@@ -630,11 +630,11 @@ library (sequentials) {
       direction : input;
     }
     statetable ("CLKA CLKB D", "Q_st") {
-      table : "H - H : - : H , \
+      table : "H - L : - : L , \
+               L L - : - : N , \
                - H H : - : H , \
-               H - L : - : L , \
-               - H L : - : L , \
-               L L - : - : N";
+               H - H : - : H , \
+               - H L : - : L";
     }
     pin (Q) {
       direction : output;
@@ -656,12 +656,12 @@ library (sequentials) {
       direction : input;
     }
     statetable ("CLKA CLKB D", "Q_st M") {
-      table : "- L - : - - : N - , \
+      table : "- H - : - L : L - , \
                - H - : - H : H - , \
-               H - - : - - : - N , \
                L - H : - - : - H , \
-               - H - : - L : L - , \
-               L - L : - - : - L";
+               L - L : - - : - L , \
+               - L - : - - : N - , \
+               H - - : - - : - N";
     }
     pin (Q) {
       direction : output;
@@ -687,12 +687,12 @@ library (sequentials) {
       direction : input;
     }
     statetable ("CLKA CLKB D", "Q_st sela0") {
-      table : "- H - : - H : H - , \
+      table : "L - H : - - : - H , \
                - H - : - L : L - , \
-               L - H : - - : - H , \
                L - L : - - : - L , \
-               - L - : - - : N - , \
-               H - - : - - : - N";
+               H - - : - - : - N , \
+               - H - : - H : H - , \
+               - L - : - - : N -";
     }
     pin (Q) {
       direction : output;
@@ -721,8 +721,8 @@ library (sequentials) {
       table : "H - - : - - : - N , \
                L - H : - - : - H , \
                - H - : - H : H - , \
-               - H - : - L : L - , \
                L - L : - - : - L , \
+               - H - : - L : L - , \
                - L - : - - : N -";
     }
     pin (Q) {
@@ -748,8 +748,8 @@ library (sequentials) {
     statetable ("CLK D", "Q_st M") {
       table : "L - : - H : H - , \
                L L : - - : - L , \
-               H - : - - : N N , \
                L - : - L : L - , \
+               H - : - - : N N , \
                L H : - - : - H";
     }
     pin (Q) {
@@ -773,16 +773,16 @@ library (sequentials) {
       direction : input;
     }
     statetable ("CLK D", "M M2") {
-      table : "L L : - - : L - , \
-               H L : - - : - L , \
+      table : "H H : - - : - H , \
+               L L : - - : L - , \
+               L H : - - : H - , \
                H - : - - : N - , \
                L - : - - : - N , \
-               H H : - - : - H , \
-               L H : - - : H -";
+               H L : - - : - L";
     }
     pin (T) {
       direction : output;
-      state_function : "M & !M2 | !M & M2";
+      state_function : "M * M2' + M' * M2";
     }
     pin (M) {
       direction : internal;
@@ -842,18 +842,18 @@ library (sequentials) {
       direction : input;
     }
     statetable ("CLKA CLKB DA DB", "Q_st MA MB") {
-      table : "- H - - : - - - : - - N , \
+      table : "H - - - : - H - : H - - , \
+               - H - - : - - H : H - - , \
+               L - H - : - - - : - H - , \
+               L - L - : - - - : - L - , \
+               - L - L : - - - : - - L , \
+               - H - - : - L L : L - - , \
+               L H - - : - - L : L - - , \
+               - H - - : - - - : - - N , \
                - L - H : - - - : - - H , \
                H L - - : - L - : L - - , \
-               L H - - : - - L : L - - , \
-               L - L - : - - - : - L - , \
-               L - H - : - - - : - H - , \
-               L L - - : - - - : N - - , \
-               - H - - : - - H : H - - , \
-               - H - - : - L L : L - - , \
                H - - - : - - - : - N - , \
-               H - - - : - H - : H - - , \
-               - L - L : - - - : - - L";
+               L L - - : - - - : N - -";
     }
     pin (Q) {
       direction : output;
@@ -886,7 +886,7 @@ library (sequentials) {
     }
     pin (GCLK) {
       direction : output;
-      state_function : "CLK & EL";
+      state_function : "CLK * EL";
     }
     pin (EL) {
       direction : internal;
@@ -933,7 +933,7 @@ library (sequentials) {
     }
     pin (GCLK) {
       direction : output;
-      state_function : "CLKB & enB | CLKA & enA";
+      state_function : "CLKB * enB + CLKA * enA";
     }
     pin (enA) {
       direction : internal;
@@ -960,13 +960,13 @@ library (sequentials) {
       direction : input;
     }
     statetable ("C D", "L") {
-      table : "L H : - : H , \
-               H - : - : N , \
+      table : "H - : - : N , \
+               L H : - : H , \
                L L : - : L";
     }
     pin (Y) {
       direction : output;
-      state_function : "C & L";
+      state_function : "C * L";
     }
     pin (L) {
       direction : internal;
@@ -987,17 +987,17 @@ library (sequentials) {
       direction : input;
     }
     statetable ("C D", "L") {
-      table : "L L : - : L , \
-               H - : - : N , \
-               L H : - : H";
+      table : "H - : - : N , \
+               L H : - : H , \
+               L L : - : L";
     }
     pin (Y) {
       direction : output;
-      state_function : "C & L";
+      state_function : "C * L";
     }
     pin (Z) {
       direction : output;
-      function : "A & B";
+      function : "A * B";
     }
     pin (L) {
       direction : internal;
@@ -1016,12 +1016,12 @@ library (sequentials) {
     }
     statetable ("C D", "L") {
       table : "H - : - : N , \
-               L H : - : H , \
-               L L : - : L";
+               L L : - : L , \
+               L H : - : H";
     }
     pin (Z2) {
       direction : output;
-      state_function : "C & L | E";
+      state_function : "C * L + E";
     }
     pin (L) {
       direction : internal;
@@ -1036,10 +1036,10 @@ library (sequentials) {
       direction : input;
     }
     statetable ("A Q_st", "Q_st2") {
-      table : "L L : - : L , \
-               H L : - : N , \
-               H H : - : H , \
-               L H : - : N";
+      table : "H H : - : H , \
+               L L : - : L , \
+               L H : - : N , \
+               H L : - : N";
     }
     pin (Q) {
       direction : output;
@@ -1059,9 +1059,9 @@ library (sequentials) {
     }
     statetable ("A B", "Q_st") {
       table : "L H : - : N , \
-               H H : - : H , \
+               L L : - : L , \
                H L : - : N , \
-               L L : - : L";
+               H H : - : H";
     }
     pin (Q) {
       direction : output;
@@ -1073,7 +1073,7 @@ library (sequentials) {
     }
     pin (Qn) {
       direction : output;
-      state_function : "!Q_st";
+      state_function : "Q_st'";
     }
     pin (Q_st) {
       direction : internal;
@@ -1091,10 +1091,10 @@ library (sequentials) {
       direction : input;
     }
     statetable ("A B R", "Q_st") {
-      table : "- - H : - : L , \
-               H H L : - : H , \
-               H L L : - : N , \
+      table : "H H L : - : H , \
                L H L : - : N , \
+               - - H : - : L , \
+               H L L : - : N , \
                L L - : - : L";
     }
     pin (Q) {

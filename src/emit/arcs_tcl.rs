@@ -52,11 +52,12 @@ use std::collections::HashMap;
 use std::fmt;
 use std::hash::Hash;
 
-use espresso_logic::{BoolExpr, Minterm, Symbol};
+use espresso_logic::{Minterm, Symbol};
 use indexmap::IndexMap;
 
 use crate::emit::block::{
-    Block, Column, Held, LevelColumn, Pulse, RacingPins, Resting, Separation, Toggle, Transition,
+    Block, Column, Condition, Held, LevelColumn, Pulse, RacingPins, Resting, Separation, Toggle,
+    Transition,
 };
 use crate::emit::tcl::{IcColumn, VectorValue};
 // `Edge` and `PinEdge` come from their own module, not through `block`: block.rs keeps its `use`
@@ -283,7 +284,7 @@ pub fn cell_arcs(cell: &AnalysedCell, opts: ArcsTclOptions) -> CellArcs {
 ///
 /// The BLOCK ITSELF is the key. Everything a block states is a field of it, so two firings that collide
 /// here write the same text — the conditions among those fields being built from sorted literals, and
-/// `BoolExpr`'s equality being structural over its token stream.
+/// `espresso_logic::BoolExpr`'s equality being structural over its token stream.
 ///
 /// The other direction is not the type's to give: a [`PinEdge`] field is compared whole while the text
 /// names its pin alone, so nothing in [`Block`] itself stops two firings differing in an edge from
@@ -492,7 +493,7 @@ fn transition_block(
     cell: &AnalysedCell,
     group: &Group,
     arc: &Arc,
-    when: Option<BoolExpr>,
+    when: Option<Condition>,
 ) -> Block {
     let transition = Transition {
         columns: transition_columns(cell, group, arc),
@@ -518,7 +519,7 @@ fn hidden_block(
     cell: &AnalysedCell,
     group: &Group,
     h: &HiddenArc,
-    when: Option<BoolExpr>,
+    when: Option<Condition>,
 ) -> Block {
     Block::Hidden(Toggle {
         columns: hidden_columns(cell, group, h),
@@ -641,7 +642,7 @@ fn constraint_blocks(
     cell: &AnalysedCell,
     group: &Group,
     c: &Constraint,
-    when: Option<BoolExpr>,
+    when: Option<Condition>,
 ) -> Vec<Block> {
     let pins = switching_pins(c);
     let cols = ConstraintColumns::of(cell, group, c);
@@ -801,7 +802,7 @@ fn state_constraint(
     blocks: &mut Blocks,
     cell: &AnalysedCell,
     c: &Constraint,
-    when: Option<BoolExpr>,
+    when: Option<Condition>,
 ) {
     for group in &groups(cell, c.victim_names()) {
         for block in constraint_blocks(cell, group, c, when.clone()) {
@@ -1206,7 +1207,7 @@ fn related_edge(arc: &Arc) -> Edge {
     )
 }
 
-/// Every variable one row fixes, as a literal apiece: a `1` yields `var` and a `0` yields `!var`, while a
+/// Every variable one row fixes, as a literal apiece: a `1` yields `var` and a `0` its negation, while a
 /// don't-care yields nothing — a variable a row leaves unstated is no part of a condition.
 ///
 /// The one walk every `-when` below is built from, whatever the row holds: a state's input assignment,
@@ -1228,20 +1229,20 @@ fn literals(row: &Minterm<Symbol>) -> impl Iterator<Item = Literal> + '_ {
 /// expression's equality is structural over its token stream, so sorting is what makes two conditions
 /// naming the same literals one condition — and the block a firing renders is what tells two firings
 /// apart ([`Blocks::state`]).
-fn when(end: &Minterm<Symbol>, exclude: &str) -> Option<BoolExpr> {
+fn when(end: &Minterm<Symbol>, exclude: &str) -> Option<Condition> {
     let mut lits: Vec<Literal> = literals(end).filter(|lit| lit.var != exclude).collect();
     if lits.is_empty() {
         return None;
     }
     lits.sort_unstable();
-    Some(crate::logic::product(&lits))
+    Some(crate::logic::product(&lits).as_syntax())
 }
 
 /// The hidden arc's `-when` condition: the other inputs' fixed values in the end state (excluding the
 /// toggled pin) plus every held output value, as a product of literals. The held outputs disambiguate
 /// the distinct stored-value contexts of a state-holding cell that share one input vector. `None` when
 /// no literal is fixed.
-fn hidden_when(h: &HiddenArc) -> Option<BoolExpr> {
+fn hidden_when(h: &HiddenArc) -> Option<Condition> {
     let mut lits: Vec<Literal> = literals(&h.end)
         .filter(|lit| lit.var != h.pin.pin)
         .chain(literals(&h.levels.outputs))
@@ -1250,7 +1251,7 @@ fn hidden_when(h: &HiddenArc) -> Option<BoolExpr> {
         return None;
     }
     lits.sort_unstable();
-    Some(crate::logic::product(&lits))
+    Some(crate::logic::product(&lits).as_syntax())
 }
 
 /// The `-when` condition every block of one constraint carries: the inputs it does NOT switch, at the
@@ -1266,7 +1267,7 @@ fn hidden_when(h: &HiddenArc) -> Option<BoolExpr> {
 /// land and measures nothing the cell does in response — so the outputs are exactly what tells two
 /// contexts of a state-holding cell apart, one input assignment reaching each over a different stored
 /// value. Naming their levels is what makes the condition name one observation.
-fn constraint_when(c: &Constraint) -> Option<BoolExpr> {
+fn constraint_when(c: &Constraint) -> Option<Condition> {
     let pins = switching_pins(c);
     let held = c
         .prevector
@@ -1280,7 +1281,7 @@ fn constraint_when(c: &Constraint) -> Option<BoolExpr> {
         return None;
     }
     lits.sort_unstable();
-    Some(crate::logic::product(&lits))
+    Some(crate::logic::product(&lits).as_syntax())
 }
 
 /// The condition a rest state is stated under: the input assignment and every settled output as one
@@ -1288,12 +1289,12 @@ fn constraint_when(c: &Constraint) -> Option<BoolExpr> {
 ///
 /// The condition is the whole of what the bare form states, so it is always written: a cell with no
 /// input and no output fixes no literal, and the block then rests under the tautology `1`.
-fn leakage_when(l: &LeakageState) -> BoolExpr {
+fn leakage_when(l: &LeakageState) -> Condition {
     let mut lits: Vec<Literal> = literals(&l.inputs)
         .chain(literals(&l.levels.outputs))
         .collect();
     lits.sort_unstable();
-    crate::logic::product(&lits)
+    crate::logic::product(&lits).as_syntax()
 }
 
 #[cfg(test)]
@@ -1416,20 +1417,20 @@ Q = "E*D + !E*Q"
         let d_hidden: Vec<&str> = arc_texts(&tcl)
             .filter(|frag| frag.contains("-type hidden") && frag.contains("-pin D"))
             .collect();
-        // The `-when` of one context holds Q true (`& Q`, not `!Q`) and another holds Q false (`!Q`). Only
+        // The `-when` of one context holds Q true (the literal `Q`) and another holds Q false (`Q'`). Only
         // an arc's own `-when` line counts (a leakage `-when` rides on its `define_leakage` line).
-        let when_of = |frag: &str| {
+        let states = |frag: &str, literal: &str| {
             frag.lines()
-                .find(|l| l.trim_start().starts_with("-when"))
-                .unwrap_or("")
-                .to_string()
+                .find_map(|l| l.trim().strip_prefix("-when \""))
+                .and_then(|l| l.split('"').next())
+                .is_some_and(|condition| condition.split(" * ").any(|lit| lit == literal))
         };
         assert!(
-            d_hidden.iter().any(|frag| when_of(frag).contains("& Q")),
+            d_hidden.iter().any(|frag| states(frag, "Q")),
             "expected a D hidden arc whose -when holds Q true"
         );
         assert!(
-            d_hidden.iter().any(|frag| when_of(frag).contains("!Q")),
+            d_hidden.iter().any(|frag| states(frag, "Q'")),
             "expected a D hidden arc whose -when holds Q false"
         );
     }
@@ -1632,7 +1633,7 @@ Y = "A*B"
 
     /// One measured transition's own block as the whole cell writes it. `when` selects the pass, as it
     /// does for the emitter: `None` is the general block, a condition the one that names its context.
-    fn transition_text(cell: &AnalysedCell, arc: &Arc, when: Option<BoolExpr>) -> String {
+    fn transition_text(cell: &AnalysedCell, arc: &Arc, when: Option<Condition>) -> String {
         transition_block(cell, &whole(cell), arc, when).to_string()
     }
 
@@ -2165,7 +2166,7 @@ Q = "E*D + !E*Q"
         // Under `when = true` every firing returns, each with its own distinct condition.
         let selected = analyse(&when_variant(OA22, "true"));
         let on = emit(&selected, NO_LEAKAGE);
-        let mut whens: HashSet<BoolExpr> = HashSet::new();
+        let mut whens: HashSet<Condition> = HashSet::new();
         for i in a_rise_y_rise(&selected) {
             let arc = &selected.arcs[i];
             let block = transition_text(&selected, arc, when(&arc.end, &arc.related));
@@ -3806,10 +3807,10 @@ Y = "E"
         assert_eq!(
             conditions,
             HashSet::from([
-                "D & E & !Q & Y".to_string(),
-                "D & !E & !Q & !Y".to_string(),
-                "!D & E & Q & Y".to_string(),
-                "!D & !E & Q & !Y".to_string(),
+                "D * E * Q' * Y".to_string(),
+                "D * E' * Q' * Y'".to_string(),
+                "D' * E * Q * Y".to_string(),
+                "D' * E' * Q * Y'".to_string(),
             ]),
             "{tcl}"
         );
@@ -4697,8 +4698,8 @@ Q = "A*B + Q*(A+B)"
         eprintln!("{tcl}");
         // One block per rest state: the two forcing inputs, and the two hold inputs at BOTH Q levels.
         assert_eq!(tcl.matches("define_leakage").count(), 6);
-        assert!(tcl.contains("-when \"A & B & Q\""));
-        assert!(tcl.contains("-when \"!A & !B & !Q\""));
+        assert!(tcl.contains("-when \"A * B * Q\""));
+        assert!(tcl.contains("-when \"A' * B' * Q'\""));
 
         // The pair that shares an input assignment and differs only in what the cell holds: no `-when`
         // can tell the two apart, so the block states the held Q level directly through its own
@@ -4712,8 +4713,8 @@ Q = "A*B + Q*(A+B)"
                 .find(|b| b.contains(needle))
                 .unwrap_or_else(|| panic!("no leakage block containing {needle:?} in:\n{tcl}"))
         };
-        let high = block("-when \"A & !B & Q\"");
-        let low = block("-when \"A & !B & !Q\"");
+        let high = block("-when \"A * B' * Q\"");
+        let low = block("-when \"A * B' * Q'\"");
         assert!(high.contains("-pinlist {A B Q}"), "held high: {high}");
         assert!(high.contains("-vector {1 0 1}"), "held high: {high}");
         assert!(low.contains("-pinlist {A B Q}"), "held low: {low}");
@@ -4721,7 +4722,7 @@ Q = "A*B + Q*(A+B)"
 
         // A forcing input drives the cell into its state on its own, so the condition alone states the
         // block and it carries no columns.
-        for needle in ["A & B & Q", "!A & !B & !Q"] {
+        for needle in ["A * B * Q", "A' * B' * Q'"] {
             let forced = bare_leakage(&tcl, needle);
             assert_eq!(
                 Trailer::of(forced).aliases,
@@ -4761,7 +4762,7 @@ Y = "A*B"
         // inputs drive it into each of them: nothing to prime, nothing to run, and the condition alone
         // states the block.
         assert_eq!(tcl.matches("define_leakage").count(), 4);
-        for needle in ["A & B & Y", "!A & !B & !Y"] {
+        for needle in ["A * B * Y", "A' * B' * Y'"] {
             assert_eq!(Trailer::of(bare_leakage(&tcl, needle)).aliases, ["AND2"]);
         }
         for block in tcl.split("define_leakage").skip(1) {
@@ -4894,7 +4895,7 @@ Q = "A*B + Q*(A+B)"
         }
         // A leakage block fans the names into the same single trailer an arc block does.
         assert_eq!(
-            Trailer::of(bare_leakage(&tcl, "A & B & Q")).aliases,
+            Trailer::of(bare_leakage(&tcl, "A * B * Q")).aliases,
             ["C2A", "C2B"]
         );
         let transitions: HashSet<_> = cell
@@ -5393,7 +5394,7 @@ Q = "CLKB*M + !CLKB*Q"
     /// `define_leakage` measures nothing and its condition is the whole of what it states rather than an
     /// option on top, so it has no reading here.
     struct Measured<'a> {
-        when: Option<&'a BoolExpr>,
+        when: Option<&'a Condition>,
         columns: &'a [Column],
     }
 
