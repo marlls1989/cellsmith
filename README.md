@@ -199,6 +199,9 @@ NOT > AND > XOR > OR. Identifiers are a letter or `_` followed by letters, digit
 names like `M1`, `P2`, and `Q` are fine. Every variable in a function must be a declared input, an
 output, or an internal signal of the cell.
 
+The artifacts write expressions in their own syntax: the `.v` model in Verilog's (`A & ~B`), the `.lib`
+and the `-when` conditions of the arcs Tcl in Liberty's (`A * B'`).
+
 ### Exposing internal nodes
 
 `expose` names an ordered list of `[cell.internal]` nodes to carry into the emitted Liberate arcs. Each
@@ -490,7 +493,7 @@ cargo bench -- --baseline before
 cargo resolves these Rust crates automatically — the only *external* requirement is `clang-devel`
 (see [Install](#install)):
 
-- [`espresso-logic`](https://crates.io/crates/espresso-logic) `5.6.2` — the maintainer's own crate; it
+- [`espresso-logic`](https://crates.io/crates/espresso-logic) `5.7.0` — the maintainer's own crate; it
   provides the BDD and cover/minterm engine cellsmith is built on (BDD feedback projection and
   cover/minterm extraction).
 - [`liberty-parser`](https://crates.io/crates/liberty-parser) `0.3` — the published Liberty parser

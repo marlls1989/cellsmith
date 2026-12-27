@@ -19,7 +19,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 
-use espresso_logic::{Anonymous, BoolExpr, Cover, Minterm, Symbol};
+use espresso_logic::{Anonymous, BoolExpr, Cover, Minterm, Symbol, VerilogSyntax};
 
 use crate::emit::RegionAction;
 use crate::logic::arcs::{Edge, PinEdge};
@@ -736,7 +736,7 @@ impl fmt::Display for Instance<'_> {
 /// the factored register and its gate pins.
 struct Assign<'a> {
     pin: &'a Symbol,
-    function: BoolExpr,
+    function: BoolExpr<VerilogSyntax>,
 }
 
 impl fmt::Display for Assign<'_> {
@@ -748,13 +748,14 @@ impl fmt::Display for Assign<'_> {
 /// The function a region's on-set states, lowered from the minimised cover that holds it. A cover with
 /// no cube has no output to lower and is the constant `false` (`BddBuilder::build_cover`: "an empty
 /// cover is `false`").
-fn on_expr(cover: &Cover<Symbol, Anonymous>) -> BoolExpr {
+fn on_expr(cover: &Cover<Symbol, Anonymous>) -> BoolExpr<VerilogSyntax> {
     if cover.num_cubes() == 0 {
-        return BoolExpr::constant(false);
+        return BoolExpr::constant(false).as_syntax();
     }
     cover
         .to_expr_by_index(0)
         .expect("a region cover carries its single anonymous output")
+        .as_syntax()
 }
 
 #[cfg(test)]
@@ -918,7 +919,7 @@ Y = "!((CLK*L1 + !CLK*L2)*A)"
     /// conjunction and disjunction, with no exclusive-or. Factoring a shared literal out of two products
     /// keeps that form and so does negating a whole block, so this accepts `A & (B | C)` and `!(A | B)`
     /// as readily as `A & B | A & C`, and says nothing about which the lowering picks.
-    fn is_sop(expr: &BoolExpr) -> bool {
+    fn is_sop(expr: &BoolExpr<VerilogSyntax>) -> bool {
         expr.fold(|node: ExprNode<'_, bool>| match node {
             ExprNode::Variable(_) | ExprNode::Constant(_) => true,
             ExprNode::Not(inner) => inner,
@@ -982,9 +983,11 @@ Y = "!((CLK*L1 + !CLK*L2)*A)"
         let emitted = line.strip_suffix(';').expect("the assign is terminated");
         let builder = bdd_builder!();
         let expected = builder.parse("Y_st + !A").expect("the reference parses");
-        let actual = builder
-            .parse(emitted)
-            .expect("the emitted expression parses");
+        let actual = builder.build(
+            &emitted
+                .parse::<BoolExpr<VerilogSyntax>>()
+                .expect("the emitted expression parses as Verilog"),
+        );
         assert!(
             actual.equivalent_to(&expected),
             "emitted `{emitted}` must denote Y_st + !A"
