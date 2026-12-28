@@ -48,6 +48,7 @@
 use std::collections::{HashMap, HashSet};
 
 use espresso_logic::{Anonymous, Cover, Minimizable, Minterm, Symbol};
+use indexmap::IndexMap;
 
 use crate::emit::RegionAction;
 use crate::logic::arcs::Edge;
@@ -141,8 +142,9 @@ pub(crate) struct StateModel {
     /// The state columns in `current`/`next` order, one [`StateNode`] each. Folded masters are excluded;
     /// recognised edge-register nodes keep their column.
     pub(crate) state_nodes: Vec<StateNode>,
-    /// The joint level (level-sensitive) next-state rows, one per distinct input pattern, in no particular
-    /// order. Liberty resolves each node at the first row that specifies it, but no two level rows a state
+    /// The joint level (level-sensitive) next-state rows, one per distinct input pattern, in the order the
+    /// covers first yield each, which is the same on every run over one input and carries no meaning.
+    /// Liberty resolves each node at the first row that specifies it, but no two level rows a state
     /// matches give one node different actions: a row's action for a node comes from a cube of that node's
     /// on, off or hold cover, those three regions are pairwise disjoint ([`crate::logic::regions`]), and
     /// each pass's joint cover is minimised with no don't-care set, so every cube stays inside its node's
@@ -349,7 +351,7 @@ pub(crate) fn build_state_model(cell: &AnalysedCell) -> Option<StateModel> {
         },
     ];
 
-    let mut row_map: HashMap<Minterm<Symbol>, Vec<Option<Next>>> = HashMap::new();
+    let mut row_map: IndexMap<Minterm<Symbol>, Vec<Option<Next>>> = IndexMap::new();
     for CoverPass { action, pick } in passes {
         let mut labels: Vec<Symbol> = Vec::new();
         let mut joint: Option<Cover<Symbol, Symbol>> = None;
@@ -403,7 +405,7 @@ pub(crate) fn build_state_model(cell: &AnalysedCell) -> Option<StateModel> {
         }
     }
 
-    // The level rows, in whatever order the map yields them (the order is free; see `StateModel::rows`).
+    // The level rows, in the order the covers first yielded each (see `StateModel::rows`).
     // Each row reads its input and current levels off the shared-header key BY NAME (an absent column
     // reads `None` = `-`); unstamped next slots stay `None` (=> `-`), including every edge-register
     // node's slot — those are set only by (e).

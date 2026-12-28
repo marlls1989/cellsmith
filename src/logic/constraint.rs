@@ -43,10 +43,9 @@
 //! learns that the nodes the cell exposes do not distinguish two situations it is being asked to
 //! characterise.
 
-use std::collections::hash_map::Entry;
-use std::collections::HashMap;
-
 use espresso_logic::{Minterm, Symbol};
+use indexmap::map::Entry;
+use indexmap::IndexMap;
 
 use crate::logic::arcs::{ArcLevels, PinEdge};
 use crate::logic::hazard::{Cause, Hazard};
@@ -149,9 +148,10 @@ impl Constraint {
 
 /// Generate the constraints that avoid a cell's detected hazards: one [`Constraint`] per detected
 /// [`Hazard`] whose cause calls for one, deduplicated per situation (see the module note). `clock_pins`
-/// are the cell's declared clocks, which decide a separation's kind and nothing else.
+/// are the cell's declared clocks, which decide a separation's kind and nothing else. The constraints
+/// come out in the order `hazards` first reaches each situation, so one input always gives one order.
 pub(crate) fn constrain(hazards: &[Hazard], clock_pins: &[Symbol]) -> Vec<Constraint> {
-    let mut found: HashMap<Situation, Constraint> = HashMap::new();
+    let mut found: IndexMap<Situation, Constraint> = IndexMap::new();
     for hazard in hazards {
         if let Some(c) = remedy(hazard, clock_pins) {
             record(&mut found, c);
@@ -293,7 +293,7 @@ impl Situation {
 /// the merge is a union and the ordinal a fixed numbering of the four ranks the six (cause, outcome)
 /// pairs collapse into, a toggle and a race sharing a rank at the same outcome — and the order the
 /// surviving constraints come out in states nothing.
-fn record(found: &mut HashMap<Situation, Constraint>, c: Constraint) {
+fn record(found: &mut IndexMap<Situation, Constraint>, c: Constraint) {
     match found.entry(Situation::of(&c)) {
         Entry::Occupied(mut e) => {
             let kept = e.get_mut();
