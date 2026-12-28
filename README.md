@@ -372,6 +372,10 @@ if that were its behaviour. Cells are analysed in parallel, so where several pas
 reported is whichever the parallel analysis reached, not whichever failed first.
 Raise a ceiling for a run with `--max-candidates`/`--max-states`.
 
+The same input gives the same output: every completed run over one spec with the same options writes
+the same artifacts and reports the same warnings, whatever the thread count. The order blocks and
+warnings come in carries no meaning, and another version of cellsmith may choose a different one.
+
 A run's artifacts are written all together or not at all: each goes to a temporary file beside the
 artifact it becomes, and they are renamed into place once every one of them has been written, each
 rename first setting aside whatever the artifact's path held so that it can be put back. A run that

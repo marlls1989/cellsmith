@@ -16,7 +16,7 @@ liberty-parser = "0.3"
 serde = { version = "1", features = ["derive"] }
 toml = "1"
 clap = { version = "4", features = ["derive"] }
-indexmap = { version = "2", features = ["serde"] }
+indexmap = { version = "2", features = ["rayon", "serde"] }
 rayon = "1"
 
 [lib]

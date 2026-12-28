@@ -104,9 +104,9 @@ pub struct Conflation {
     pub states: Vec<Minterm<Symbol>>,
 }
 
-/// A cell's `define_arc` and `define_leakage` blocks, in no particular order — the order blocks are
-/// written in carries no meaning — with the measurements that went unstated for want of a column to
-/// tell them apart (see [`Conflation`]).
+/// A cell's `define_arc` and `define_leakage` blocks, in the order the cell first stated each, with the
+/// measurements that went unstated for want of a column to tell them apart (see [`Conflation`]). The
+/// order carries no meaning; it is the same on every run over one input.
 pub struct CellArcs {
     pub blocks: Vec<Block>,
     pub conflations: Vec<Conflation>,
@@ -114,7 +114,7 @@ pub struct CellArcs {
 
 /// A run's Liberate blocks as the text they write: every cell's blocks in turn, written into the
 /// writer the `arcs.tcl` is going out on. The cells come in the order they were analysed and each
-/// cell's blocks in the order [`CellArcs::blocks`] holds them, which is unspecified.
+/// cell's blocks in the order [`CellArcs::blocks`] holds them.
 pub struct Deck<'a>(pub &'a [CellArcs]);
 
 impl fmt::Display for Deck<'_> {
@@ -295,16 +295,17 @@ pub fn cell_arcs(cell: &AnalysedCell, opts: ArcsTclOptions) -> CellArcs {
 /// holds apart ([`constraint_columns`], through [`RacingPins::edge_of`]). Two firings whose text agrees
 /// therefore agree on the `-vector` beneath the pins that text names, and so on the edges themselves.
 ///
-/// The map is read only by key, to fold a repeated block onto the one already stated, so the blocks
-/// come out of it in no particular order: emission order carries no meaning in the deck.
+/// The map folds a repeated block onto the one already stated and keeps the order each was first stated
+/// in. Emission order carries no meaning in the deck; keeping one is what makes the deck the same on
+/// every run over one input.
 struct Blocks {
-    stated: HashMap<Block, Vec<Minterm<Symbol>>>,
+    stated: IndexMap<Block, Vec<Minterm<Symbol>>>,
 }
 
 impl Blocks {
     fn new() -> Self {
         Blocks {
-            stated: HashMap::new(),
+            stated: IndexMap::new(),
         }
     }
 
@@ -314,8 +315,8 @@ impl Blocks {
         self.stated.entry(block).or_default().push(firing);
     }
 
-    /// The cell's blocks, in no particular order, with the conflations among them: a block covering
-    /// more than one state expresses none of them (see [`Conflation`]).
+    /// The cell's blocks, in the order each was first stated, with the conflations among them: a block
+    /// covering more than one state expresses none of them (see [`Conflation`]).
     fn finish(self) -> CellArcs {
         let mut blocks = Vec::with_capacity(self.stated.len());
         let mut conflations = Vec::new();

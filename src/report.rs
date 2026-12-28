@@ -9,11 +9,11 @@
 //! Which warnings a run prints is the caller's to decide; [`hazard_warning`] and
 //! [`conflation_warning`] each write one of them, a header over a block of labelled fields.
 
-use std::collections::HashMap;
 use std::fmt;
 use std::io;
 
 use espresso_logic::{Minterm, Symbol};
+use indexmap::IndexMap;
 
 use crate::emit::arcs_tcl::Conflation;
 use crate::emit::block::Description;
@@ -145,8 +145,9 @@ pub fn hazard_warning<'a>(
     let first = records
         .first()
         .expect("an occasion is only entered by a record");
-    // One entry per outcome, over the nodes and landing states every record of that outcome names.
-    let mut effects: HashMap<Outcome, Effect<'a>> = HashMap::new();
+    // One entry per outcome, over the nodes and landing states every record of that outcome names, in the
+    // order the records first name each.
+    let mut effects: IndexMap<Outcome, Effect<'a>> = IndexMap::new();
     for h in records {
         let effect = effects.entry(h.outcome).or_default();
         for n in &h.group {
@@ -390,7 +391,7 @@ pub fn conflation_warning(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
+    use std::collections::{HashMap, HashSet};
 
     use super::*;
     use crate::logic::machine::ExplorationBudget;

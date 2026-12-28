@@ -134,12 +134,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A fatal error is labelled `cellsmith: error:` on stderr.** A warning is labelled
   `cellsmith: warning:`, and the label says which of the two a line is.
 
-- **Blocks and table rows whose order carries no meaning come out in no particular order.** The
-  blocks of a cell in the arcs deck, the rows of a Verilog UDP table, and a Liberty `statetable`'s
-  level rows and its different registers' edge rows can come out in a different order from one run to
-  the next. Liberty reads a `statetable` first match first, and no two level rows a state matches set
-  one node differently, so their order never changes a next state; within one register the capture
-  rows come before the off-edge rows, which is the order that reading depends on.
+- **The same input gives the same output.** Every completed run over one spec with the same options
+  writes the same artifacts and reports the same warnings in the same order, whatever the thread
+  count. Where several observations of one arc tie, each run now measures it from the same one, so its
+  `-ic` and `-vector` no longer differ between runs. The order itself carries no meaning and can change
+  from one release to the next: Liberty reads a `statetable` first match first, and no two level rows a
+  state matches set one node differently, so their order never changes a next state; within one register
+  the capture rows come before the off-edge rows, which is the order that reading depends on.
 
 - **A Tcl brace list is written without inner padding, and an edge-triggered UDP's header carries no
   comment.** The decks write `-pinlist {A B Y}` and `{AND2}` where they wrote `{ A B Y }` and

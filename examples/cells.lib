@@ -46,9 +46,9 @@ library (cells) {
       direction : input;
     }
     statetable ("A B", "Q_st") {
-      table : "H L : - : N , \
+      table : "H H : - : H , \
                L L : - : L , \
-               H H : - : H , \
+               H L : - : N , \
                L H : - : N";
     }
     pin (Q) {
@@ -71,11 +71,11 @@ library (cells) {
       direction : input;
     }
     statetable ("A B R", "Q_st") {
-      table : "L H L : - : N , \
-               H L L : - : N , \
-               H H L : - : H , \
+      table : "H H L : - : H , \
                L L - : - : L , \
-               - - H : - : L";
+               - - H : - : L , \
+               H L L : - : N , \
+               L H L : - : N";
     }
     pin (Q) {
       direction : output;
@@ -106,13 +106,13 @@ library (cells) {
       direction : input;
     }
     statetable ("M1 M2 P1 P2 C R", "Q_st") {
-      table : "- - - - - H : - : L , \
-               - H - - L L : - : N , \
-               - - L - H L : - : N , \
-               - - - L H L : - : N , \
-               H - - - L L : - : N , \
+      table : "- - H H H L : - : H , \
                L L - - L - : - : L , \
-               - - H H H L : - : H";
+               - - - - - H : - : L , \
+               - H - - L L : - : N , \
+               H - - - L L : - : N , \
+               - - - L H L : - : N , \
+               - - L - H L : - : N";
     }
     pin (Q) {
       direction : output;
@@ -132,11 +132,11 @@ library (cells) {
     }
     statetable ("S R", "Q_st Qn_st") {
       table : "- L : - L : H - , \
-               - H : - - : L - , \
-               H - : - - : - L , \
                L - : L - : - H , \
                - - : - H : L - , \
-               - - : H - : - L";
+               - H : - - : L - , \
+               - - : H - : - L , \
+               H - : - - : - L";
     }
     pin (Q) {
       direction : output;
@@ -163,12 +163,12 @@ library (cells) {
       direction : input;
     }
     statetable ("A B", "Qa_st Qb_st") {
-      table : "- L : - - : - L , \
-               - - : - H : L - , \
-               H - : - L : H - , \
-               L - : - - : L - , \
+      table : "H - : - L : H - , \
                - H : L - : - H , \
-               - - : H - : - L";
+               - - : - H : L - , \
+               L - : - - : L - , \
+               - - : H - : - L , \
+               - L : - - : - L";
     }
     pin (Qa) {
       direction : output;
@@ -216,9 +216,9 @@ library (cells) {
       direction : input;
     }
     statetable ("G D", "Q_st") {
-      table : "H L : - : L , \
-               L - : - : N , \
-               H H : - : H";
+      table : "H H : - : H , \
+               H L : - : L , \
+               L - : - : N";
     }
     pin (Q) {
       direction : output;
@@ -297,9 +297,9 @@ library (cells) {
     }
     statetable ("A B", "Q_st") {
       table : "H H : - : H , \
-               L H : - : N , \
                L L : - : L , \
-               H L : - : N";
+               H L : - : N , \
+               L H : - : N";
     }
     pin (Q) {
       direction : output;

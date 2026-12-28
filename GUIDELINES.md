@@ -85,16 +85,33 @@ the subtle bugs live.
 ## Emission order is not significant
 
 The order in which the tool emits its output commands carries no meaning, and nothing in
-the design or the tests should depend on it. Two runs that produce the same arcs, hazards
-and constraints are equivalent even if the blocks come out in a different order, and a run
-is free to pick any equally-good representative where a choice is arbitrary.
+the design or the functional tests should depend on it. Two outputs that state the same arcs,
+hazards and constraints are equivalent even if the blocks come out in a different order, and
+the tool is free to pick any equally-good representative where a choice is arbitrary. Whichever
+order and representative it picks, it picks the same on every run: see the next section.
 
 The one place ordering *is* real is where a format the output feeds gives a position
 meaning — a `-vector`'s characters line up with the `-pinlist`, and Liberty's statetable
 rows are matched first-to-last. Those are external constraints and must be preserved. An
 order kept for any other reason answers to "Tests assert properties" below, which states
 what a motivation has to look like. Given a choice between clearer or faster code that
-reorders output and more awkward code that keeps the order stable, take the former.
+reorders output and more awkward code that keeps the order it had, take the former.
+
+## The same input gives the same output
+
+Stability is a requirement of its own: over one spec and one set of options, every completed
+run of one build emits the same text, warnings included, whatever the thread count. It is a
+different property from correctness, and neither implies the other — a stable output can be
+wrong, and two different outputs can both be right.
+
+- It fixes no particular order. A change to the tool may reorder the output or settle on
+  another equally-good representative, as long as every run of the changed tool agrees.
+- It has a test of its own, `the_same_input_emits_the_same_output` in `src/main.rs`. Every
+  other test holds for any order the tool is free to emit; one that passes only because the
+  output is stable is asserting a rendering.
+- Pay only for the order that reaches the output. A hash container read by key is fine. One
+  whose iteration order would reach the output is an `IndexMap` or an `IndexSet` instead,
+  which keeps insertion order and needs no sort.
 
 ## Correctness means semantic equivalence, not identical bytes
 
@@ -121,7 +138,8 @@ passes whenever the two paths are self-consistent, including when both are wrong
 cannot fail for the reason anyone cares about. The same holds whatever the currency —
 rendered text, values, counts or multisets — and byte-identity or whole-text comparison is
 this defect in its plainest form. State instead what the output must contain, and derive it
-from the input the test controls.
+from the input the test controls. The one claim two runs do settle is that the output is
+stable, which has its own test and stands in for no other.
 
 Making a test cheaper is never a reason to assert less; the economies that justify a design choice
 in the code justify nothing here. And a test resting on equality often asserts no property at all —
@@ -134,19 +152,21 @@ it, the claim belongs there first — otherwise the test pins something nothing 
 is how a test comes to fail on an output that was always valid.
 
 An order is where this bites hardest. Keeping one needs a motivation stated where the order is,
-and that motivation has to be checkable — a reason nobody could test settles nothing. Two kinds
+and that motivation has to be checkable — a reason nobody could test settles nothing. Three kinds
 qualify. A reader outside this crate requires the position: a consuming format, a tool that parses
 by column. Or the order makes the algorithm cheaper than the unordered one would be — sorting to
 dedup, so equality walks two sequences instead of comparing every element against every other, is
-a reason by itself.
+a reason by itself. Or the order reaches the output, which is the same on every run: that asks for
+a repeatable order and no particular one, so keeping insertion order meets it and a sort is more
+than it asks for.
 
-What does not qualify is an order bought only for its own stability. "Held sorted so the
-report is stable", "ordered so the fold is well-defined", "sorted so the comparison passes"
-each justify the order by our own use of it and answer to nothing. Where nothing outside
-reads it and nothing cheaper comes of it, the order is free and nothing may depend on it. The
-same reasoning runs the other way: where determinism is not required, take the cheaper
-variant — an unstable sort over a stable one. What this rule protects is the freedom not to
-pay for determinism nobody needs.
+What does not qualify is an order bought for our own convenience. "Ordered so the fold is
+well-defined" and "sorted so the comparison passes" each justify the order by our own use of
+it and answer to nothing. Where nothing outside reads it, the output does not carry it and
+nothing cheaper comes of it, the order is free and nothing may depend on it. The same
+reasoning runs the other way: where the output does not depend on the determinism, take the
+cheaper variant — an unstable sort over a stable one. What this rule protects is the freedom
+not to pay for determinism nobody needs.
 
 A correspondence between the parts of one output is a property like any other, and so is a
 relation between two runs where that relation is the specified behaviour. Examples, not the

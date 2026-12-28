@@ -3,7 +3,6 @@
 //! behavioural Verilog model (sequential UDP + wrapper), and a minimal Liberty fragment (`statetable`
 //! for hysteretic outputs, plain `function` for combinational ones).
 
-use std::collections::HashMap;
 use std::convert::Infallible;
 use std::ffi::OsString;
 use std::fmt;
@@ -12,6 +11,7 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 use clap::{Arg, ArgAction, ArgMatches, Args, Command, FromArgMatches, Parser};
+use indexmap::IndexMap;
 use liberty_parser::liberty::{Group, Liberty};
 use rayon::prelude::*;
 
@@ -355,9 +355,10 @@ fn diagnostics(
     // both outcomes arrives as two records; they are gathered here into the single entry whose body
     // names each outcome beside the nodes it puts at risk. The pass reads the ARC VIEW, the same
     // analysis `cell_arcs` renders: it is that view's hazards the emitted constraint arcs come from, so
-    // reporting the other view's would describe arcs the run never wrote.
+    // reporting the other view's would describe arcs the run never wrote. The warnings come in the order
+    // detection first files a record of each occasion, so one input always reports in one order.
     for c in cells {
-        let mut occasions: HashMap<Occasion, Vec<&Hazard>> = HashMap::new();
+        let mut occasions: IndexMap<Occasion, Vec<&Hazard>> = IndexMap::new();
         for a in &c.arc_view().hazards {
             occasions.entry(Occasion::of(a)).or_default().push(a);
         }
@@ -932,6 +933,83 @@ Q = "A*B + Q*(A+B)"
         assert!(stdout.contains("// ===== cellsmith liberty ====="));
         assert!(stdout.contains("// ===== cellsmith cells.tcl ====="));
         assert!(stdout.contains("define_arc"));
+    }
+
+    /// Two state-holding cells whose outputs hold each other, for the stability test. Each reaches
+    /// several states, races its two inputs to both outcomes and tabulates more than one row, so every
+    /// artifact and the warnings all have an order to keep.
+    const CROSS_COUPLED: &str = r#"
+[[cell]]
+name = "SR"
+inputs = ["S", "R"]
+[cell.outputs]
+Q  = "!(R+Qn)"
+Qn = "!(S+Q)"
+
+[[cell]]
+name = "MUT"
+inputs = ["A", "B"]
+[cell.outputs]
+Qa = "!Qb * A"
+Qb = "!Qa * B"
+"#;
+
+    /// One text a run emits, under the name a failure reports it by.
+    #[derive(Debug, PartialEq)]
+    struct Emitted {
+        name: &'static str,
+        text: String,
+    }
+
+    /// Everything a run over `src` emits, the warnings included, analysed and rendered at `width`
+    /// threads with every constraint arc and every `-when` class selected.
+    fn emitted(src: &str, width: usize) -> Vec<Emitted> {
+        let cli = Cli::try_parse_from(["cellsmith", "--constraints", "--when", "s.toml"]).unwrap();
+        let mut spec = parse_spec(src).unwrap();
+        apply_overrides(&mut spec, &cli);
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(width)
+            .build()
+            .unwrap();
+        pool.install(|| {
+            let cells = spec.analyse_with(&ExplorationBudget::default()).unwrap();
+            let a = artifacts(&cells, "cells", ArcsTclOptions::default());
+            let mut warnings = Vec::new();
+            diagnostics(&mut warnings, &cells, &a.rendered).unwrap();
+            [
+                ("arcs.tcl", Deck(&a.rendered).to_string()),
+                ("verilog", Verilog(&a.model).to_string()),
+                ("liberty", a.liberty.to_string()),
+                ("cells.tcl", Declarations(&a.declarations).to_string()),
+                ("warnings", String::from_utf8(warnings).unwrap()),
+            ]
+            .map(|(name, text)| Emitted { name, text })
+            .into()
+        })
+    }
+
+    /// One input gives one output: runs over the same spec and options emit the same text, whatever
+    /// the thread count. This states the output's STABILITY and nothing about its content — that the
+    /// arcs, tables and warnings are the right ones is every other test's to say, and none of those
+    /// may lean on this one.
+    #[test]
+    fn the_same_input_emits_the_same_output() {
+        let first = emitted(CROSS_COUPLED, 1);
+        for e in &first {
+            assert!(!e.text.is_empty(), "{} has nothing to compare", e.name);
+        }
+        let mut varied: Vec<&str> = Vec::new();
+        for width in [1, 2, 4] {
+            for _ in 0..8 {
+                let again = emitted(CROSS_COUPLED, width);
+                for (one, other) in first.iter().zip(&again) {
+                    if one != other && !varied.contains(&one.name) {
+                        varied.push(one.name);
+                    }
+                }
+            }
+        }
+        assert!(varied.is_empty(), "varied between runs: {varied:?}");
     }
 
     #[test]

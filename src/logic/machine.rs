@@ -41,12 +41,13 @@
 //!   [`super::confluence::detect`] at O(|order| · inputs²), so a machine that explores unboundedly many
 //!   states is one whose hazard detection does not finish.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use espresso_logic::bdd::{Bdd, Brand, ManagerCell};
 use espresso_logic::{Minterm, Symbol};
+use indexmap::{IndexMap, IndexSet};
 use rayon::prelude::*;
 
 /// A coordinate paired with its next-state function δ (over inputs + state variables). Cloning one
@@ -385,7 +386,7 @@ pub(crate) fn explore<B: Brand, C: ManagerCell + Send + Sync>(
     // `charged` before a single minterm is packed: the pool is measured whether or not it is affordable.
     // The charge is saturating, so a cube whose expansion exceeds `usize` still reads as over budget.
     let charged = AtomicUsize::new(0);
-    let cover_inputs = |f: &Bdd<B, C>| -> HashSet<Minterm<Symbol>> {
+    let cover_inputs = |f: &Bdd<B, C>| -> IndexSet<Minterm<Symbol>> {
         f.cover_over_fr(input_names)
             .cubes()
             .flat_map(|c| {
@@ -409,10 +410,12 @@ pub(crate) fn explore<B: Brand, C: ManagerCell + Send + Sync>(
     };
 
     // Candidate pool: the forced on/off input minterms of every seed function (one FR extraction each),
-    // built in parallel across seed functions — set semantics make the union order-free.
+    // built in parallel across seed functions. The pool keeps the order the covers yield them in, seed
+    // function by seed function, because that order becomes the frontier's and so reaches the output,
+    // which is the same on every run over one input.
     // ¬f's FR cover is f's with the F/R sides swapped, and `cover_inputs` pools `.cubes()`
     // type-blind, so `cover_inputs(&!f) == cover_inputs(f)` as a minterm set — no complement call.
-    let pool: HashSet<Minterm<Symbol>> =
+    let pool: IndexSet<Minterm<Symbol>> =
         seed_funcs.par_iter().flat_map_iter(cover_inputs).collect();
     if charged.load(Ordering::Relaxed) > budget.candidates {
         return Err(ExplorationLimit::Candidates(budget.candidates));
@@ -442,7 +445,7 @@ pub(crate) fn explore<B: Brand, C: ManagerCell + Send + Sync>(
     // work. A node's LEVEL is its distance from a seed, which is what `path_to` reports as the prevector;
     // taking the frontier whole assigns the same distance a node-at-a-time walk would assign. Which node
     // inside a level is recorded first, and which of several same-level parents a node is credited to,
-    // are free choices.
+    // are free choices, made the same way on every run: both follow the frontier's own order.
     let mut order: Vec<Minterm<Symbol>> = Vec::new();
     while !frontier.is_empty() {
         // `order` holds every state the exploration has recorded, seeds included, so its length is the
@@ -455,10 +458,12 @@ pub(crate) fn explore<B: Brand, C: ManagerCell + Send + Sync>(
         // is the whole cost; `prev` — the visited set of every level before this one — is only read
         // here, so those lookups ride alongside the settles they filter. The level collects into a map
         // keyed by the state reached, which is what settles the several toggles that land on one state
-        // down to a single entry. Which toggle's parent that entry keeps is a free choice.
+        // down to a single entry. Which toggle's parent that entry keeps is a free choice. The parallel
+        // collect inserts in the frontier's order whichever worker settled what, and the map keeps that
+        // order, so the next frontier is the same on every run.
         let deltas = &stepped;
         let visited = &prev;
-        let claimed: HashMap<Minterm<Symbol>, Minterm<Symbol>> = frontier
+        let claimed: IndexMap<Minterm<Symbol>, Minterm<Symbol>> = frontier
             .par_iter()
             .flat_map_iter(|node| {
                 input_names.iter().filter_map(move |related| {
