@@ -33,6 +33,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A `-when` names an output only where the inputs it names do not settle it.** The condition of a
+  `define_leakage`, a hidden arc or a constraint used to name every output, so an AND2 leaked under
+  `A * B * Y`; it now leaks under `A * B`. An output the inputs leave open is still named: a C-element
+  leaks under `A * B`, `A' * B'`, and `A * B' * Q` beside `A * B' * Q'`. Liberate looks up the leakage
+  it subtracts from an internal-power measurement by condition, and a leakage state conditioned on an
+  output its inputs already settle could go unfound. A pin the block switches is not named, so it does
+  not count towards settling an output.
+
 - **Each artifact writes its Boolean expressions in its own language's syntax.** The `.v` model's
   `assign` negates with `~` and spells a constant `1'b0`/`1'b1`. The `.lib`'s `function` and
   `state_function`, and every `-when` in the arcs Tcl, use Liberty's `*`, `+` and postfix `'`: what was

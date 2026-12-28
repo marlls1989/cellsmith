@@ -214,11 +214,11 @@ pub fn cell_arcs(cell: &AnalysedCell, opts: ArcsTclOptions) -> CellArcs {
             }
             if cell.when.contains(ArcClass::Hidden) {
                 // The same rule as the transition pass, over the hidden class's own condition (which
-                // carries every held output on top of the other inputs): a representative whose pin
+                // names the held outputs the other inputs leave unsettled): a representative whose pin
                 // toggles from a single context, or which renders no `-when`, is fully characterised by
                 // its general block.
                 for (i, h) in cell.hidden_arcs.iter().enumerate() {
-                    let when = hidden_when(h);
+                    let when = condition(&h.condition);
                     let redundant = general_hidden
                         .get(&i)
                         .is_some_and(|&cases| cases == 1 || when.is_none());
@@ -265,8 +265,8 @@ pub fn cell_arcs(cell: &AnalysedCell, opts: ArcsTclOptions) -> CellArcs {
     if cell.when.contains(ArcClass::Constraint) {
         for (i, c) in cell.constraints.iter().enumerate() {
             // One condition per constraint, its members switching the same pins at the same observation
-            // (see [`constraint_when`]), so testing it once answers for the whole fan-out.
-            let when = constraint_when(c);
+            // (see [`Constraint::condition`]), so testing it once answers for the whole fan-out.
+            let when = condition(&c.condition);
             let redundant = general_constraints
                 .get(&i)
                 .is_some_and(|&cases| cases == 1 || when.is_none());
@@ -467,7 +467,7 @@ impl TransitionIdentity {
 }
 
 /// A hidden arc's identity: the toggled [`PinEdge`]. That pin with its edge IS the event; the other
-/// inputs' held levels and the held outputs are its condition and ride in [`hidden_when`], so they
+/// inputs' held levels and the held outputs are its condition and ride in [`HiddenArc::condition`], so they
 /// are absent here for the same reason as in [`TransitionEvent`]. A hidden arc is one kind of block, so
 /// nothing here classifies — a toggle no output follows structurally holds no related pin either.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -638,7 +638,7 @@ fn switching_pins(c: &Constraint) -> RacingPins {
 /// carries the switching pins as `R`/`F`, the other inputs at their held value, and the outputs as `X`.
 /// A general block stands for the constraint however it was reached and generalises solely by carrying
 /// no condition; a conditioned one names the input context this observation was made in
-/// ([`constraint_when`]).
+/// ([`Constraint::condition`]).
 fn constraint_blocks(
     cell: &AnalysedCell,
     group: &Group,
@@ -823,9 +823,11 @@ fn state_constraint(
 /// so it fans out per alias group exactly as a measured block does; the bare form carries no column, so
 /// it is the one block naming every alias.
 fn leakage_blocks(cell: &AnalysedCell, l: &LeakageState, groups: &[Group]) -> Vec<Block> {
-    // Both forms rest under the same condition — the input assignment and every settled output as one
-    // product — so it is stated once and each form carries it where it puts it.
-    let when = leakage_when(l);
+    // Both forms rest under the same condition, so it is stated once and each form carries it where it
+    // puts it. It is the whole of what the bare form states, so it is always written: a cell with no
+    // input and no output fixes no literal, and the block then rests under the tautology `1`.
+    let when = condition(&l.condition)
+        .unwrap_or_else(|| crate::logic::condition(&l.condition).as_syntax());
     if l.input_forced() {
         return vec![Block::LeakageResting(Resting {
             when,
@@ -1208,94 +1210,36 @@ fn related_edge(arc: &Arc) -> Edge {
     )
 }
 
-/// Every variable one row fixes, as a literal apiece: a `1` yields `var` and a `0` its negation, while a
-/// don't-care yields nothing — a variable a row leaves unstated is no part of a condition.
+/// The condition a row states: every variable it fixes, as a product of literals — a `1` yields `var`
+/// and a `0` its negation, while a don't-care yields nothing, a variable a row leaves unstated being no
+/// part of a condition. `None` where the row fixes nothing.
 ///
-/// The one walk every `-when` below is built from, whatever the row holds: a state's input assignment,
-/// the end state of a measured toggle, or the levels sampled alongside it. A builder that names two rows
-/// chains two of these rather than spelling the second walk out again.
-fn literals(row: &Minterm<Symbol>) -> impl Iterator<Item = Literal> + '_ {
-    row.vars().iter().zip(row.iter()).filter_map(|(var, val)| {
-        val.map(|positive| Literal {
-            var: var.clone(),
-            positive,
+/// The literals are SORTED before the product is built: the expression's equality is structural over its
+/// token stream, so sorting is what makes two conditions naming the same literals one condition — and
+/// the block a firing renders is what tells two firings apart ([`Blocks::state`]).
+fn condition(row: &Minterm<Symbol>) -> Option<Condition> {
+    let mut lits: Vec<Literal> = row
+        .vars()
+        .iter()
+        .zip(row.iter())
+        .filter_map(|(var, val)| {
+            val.map(|positive| Literal {
+                var: var.clone(),
+                positive,
+            })
         })
-    })
+        .collect();
+    if lits.is_empty() {
+        return None;
+    }
+    lits.sort_unstable();
+    Some(crate::logic::product(&lits).as_syntax())
 }
 
-/// The `-when` condition: the other inputs' fixed values in the end state, as a product of literals.
-/// `None` when no other input is fixed (the arc is unconditional).
-///
-/// The literals are SORTED before the product is built, and every `-when` here is built that way: the
-/// expression's equality is structural over its token stream, so sorting is what makes two conditions
-/// naming the same literals one condition — and the block a firing renders is what tells two firings
-/// apart ([`Blocks::state`]).
+/// A transition arc's `-when` condition: the other inputs' fixed values in the end state. `None` when no
+/// other input is fixed (the arc is unconditional).
 fn when(end: &Minterm<Symbol>, exclude: &str) -> Option<Condition> {
-    let mut lits: Vec<Literal> = literals(end).filter(|lit| lit.var != exclude).collect();
-    if lits.is_empty() {
-        return None;
-    }
-    lits.sort_unstable();
-    Some(crate::logic::product(&lits).as_syntax())
-}
-
-/// The hidden arc's `-when` condition: the other inputs' fixed values in the end state (excluding the
-/// toggled pin) plus every held output value, as a product of literals. The held outputs disambiguate
-/// the distinct stored-value contexts of a state-holding cell that share one input vector. `None` when
-/// no literal is fixed.
-fn hidden_when(h: &HiddenArc) -> Option<Condition> {
-    let mut lits: Vec<Literal> = literals(&h.end)
-        .filter(|lit| lit.var != h.pin.pin)
-        .chain(literals(&h.levels.outputs))
-        .collect();
-    if lits.is_empty() {
-        return None;
-    }
-    lits.sort_unstable();
-    Some(crate::logic::product(&lits).as_syntax())
-}
-
-/// The `-when` condition every block of one constraint carries: the inputs it does NOT switch, at the
-/// level they hold in the pre-toggle state (the prevector's last step), plus every held output value, as
-/// a product of literals. `None` when no literal is fixed.
-///
-/// ONE condition per constraint rather than one per member: the members switch the same pins
-/// ([`switching_pins`]) at the same observation, so they exclude the same inputs and name the same held
-/// outputs.
-///
-/// Built like [`hidden_when`] rather than like [`when`], and the held outputs are the whole
-/// reason: a constraint `-vector` marks EVERY output `X` — the block states when the switching edges may
-/// land and measures nothing the cell does in response — so the outputs are exactly what tells two
-/// contexts of a state-holding cell apart, one input assignment reaching each over a different stored
-/// value. Naming their levels is what makes the condition name one observation.
-fn constraint_when(c: &Constraint) -> Option<Condition> {
-    let pins = switching_pins(c);
-    let held = c
-        .prevector
-        .last()
-        .expect("path_to seeds its chain with the probed node itself");
-    let mut lits: Vec<Literal> = literals(held)
-        .filter(|lit| pins.edge_of(lit.var.as_str()).is_none())
-        .chain(literals(&c.levels.outputs))
-        .collect();
-    if lits.is_empty() {
-        return None;
-    }
-    lits.sort_unstable();
-    Some(crate::logic::product(&lits).as_syntax())
-}
-
-/// The condition a rest state is stated under: the input assignment and every settled output as one
-/// product of literals, sorted as every other condition here is.
-///
-/// The condition is the whole of what the bare form states, so it is always written: a cell with no
-/// input and no output fixes no literal, and the block then rests under the tautology `1`.
-fn leakage_when(l: &LeakageState) -> Condition {
-    let mut lits: Vec<Literal> = literals(&l.inputs)
-        .chain(literals(&l.levels.outputs))
-        .collect();
-    lits.sort_unstable();
-    crate::logic::product(&lits).as_syntax()
+    condition(&end.project_to(end.vars().iter().filter(|var| *var != exclude)))
 }
 
 #[cfg(test)]
@@ -1743,7 +1687,7 @@ Y = "A*B"
                 .hidden_arcs
                 .iter()
                 .enumerate()
-                .filter(|(i, h)| !redundant(&general_hidden, *i, hidden_when(h).is_none()))
+                .filter(|(i, h)| !redundant(&general_hidden, *i, condition(&h.condition).is_none()))
                 .count(),
         }
     }
@@ -1873,7 +1817,7 @@ Q = "E*D + !E*Q"
         let mut contexts: HashMap<HiddenIdentity, usize> = HashMap::new();
         for h in cell.hidden_arcs.iter().filter(|h| h.pin.pin == "D") {
             assert!(
-                hidden_when(h).is_some(),
+                condition(&h.condition).is_some(),
                 "premise: every D hidden arc renders a condition"
             );
             *contexts.entry(HiddenIdentity::of(h)).or_default() += 1;
@@ -3785,7 +3729,7 @@ Y = "E"
     fn a_conditioned_constraint_names_the_held_outputs() {
         // A constraint `-vector` marks every output `X`, so nothing it states tells two stored-value
         // contexts of one input assignment apart. The `-when` is what names the context: the inputs the
-        // block does not switch, at the level they hold, AND every held output level.
+        // block does not switch, at the level they hold, and every output they leave unsettled.
         let cell = analyse(&tcasc("when = \"constraint\"\n"));
         let tcl = emit(&cell, NO_LEAKAGE);
         eprintln!("{tcl}");
@@ -3803,15 +3747,15 @@ Y = "E"
             })
             .collect();
         // The observations are a cleared pair under D high and a set pair under D low, each with E low and
-        // with E high, and each condition names the held D and E beside the held Q and Y. CLK is
-        // switched, so it is absent.
+        // with E high, and each condition names the held D and E beside the held Q. CLK is switched, so
+        // it is absent, and Y is a buffer of E, which the condition already names.
         assert_eq!(
             conditions,
             HashSet::from([
-                "D * E * Q' * Y".to_string(),
-                "D * E' * Q' * Y'".to_string(),
-                "D' * E * Q * Y".to_string(),
-                "D' * E' * Q * Y'".to_string(),
+                "D * E * Q'".to_string(),
+                "D * E' * Q'".to_string(),
+                "D' * E * Q".to_string(),
+                "D' * E' * Q".to_string(),
             ]),
             "{tcl}"
         );
@@ -4699,8 +4643,6 @@ Q = "A*B + Q*(A+B)"
         eprintln!("{tcl}");
         // One block per rest state: the two forcing inputs, and the two hold inputs at BOTH Q levels.
         assert_eq!(tcl.matches("define_leakage").count(), 6);
-        assert!(tcl.contains("-when \"A * B * Q\""));
-        assert!(tcl.contains("-when \"A' * B' * Q'\""));
 
         // The pair that shares an input assignment and differs only in what the cell holds: no `-when`
         // can tell the two apart, so the block states the held Q level directly through its own
@@ -4723,7 +4665,7 @@ Q = "A*B + Q*(A+B)"
 
         // A forcing input drives the cell into its state on its own, so the condition alone states the
         // block and it carries no columns.
-        for needle in ["A * B * Q", "A' * B' * Q'"] {
+        for needle in ["A * B", "A' * B'"] {
             let forced = bare_leakage(&tcl, needle);
             assert_eq!(
                 Trailer::of(forced).aliases,
@@ -4746,6 +4688,129 @@ Q = "A*B + Q*(A+B)"
         }
     }
 
+    /// A C-element beside an AND of the same two inputs: every input assignment settles Y, and Q only
+    /// where the two inputs agree.
+    const HELD_BESIDE_SETTLED: &str = r#"
+[[cell]]
+name = "C2AN2"
+inputs = ["A", "B"]
+[cell.outputs]
+Q = "A*B + Q*(A+B)"
+Y = "A*B"
+"#;
+
+    /// The `-when` value of every block of `tcl` whose command is `command` and whose text `keep`
+    /// admits, one entry per block that carries one.
+    fn conditions(tcl: &str, command: &str, keep: impl Fn(&str) -> bool) -> Vec<String> {
+        tcl.split("\n\n")
+            .filter(|b| b.trim_start().starts_with(command) && keep(b))
+            .filter_map(|b| b.split("-when \"").nth(1)?.split('"').next())
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// [`conditions`] of the leakage blocks, sorted so that a repeated condition shows.
+    fn leakage_conditions(src: &str) -> Vec<String> {
+        let tcl = emit(&analyse(src), ArcsTclOptions::default());
+        eprintln!("{tcl}");
+        let mut found = conditions(&tcl, "define_leakage", |_| true);
+        found.sort();
+        found
+    }
+
+    #[test]
+    fn a_leakage_condition_names_an_output_only_where_the_inputs_leave_it_unsettled() {
+        // Per output: Y is a function of the inputs and is never named, while Q is named at A≠B, where
+        // the C-element holds, and not where the inputs force it.
+        assert_eq!(
+            leakage_conditions(HELD_BESIDE_SETTLED),
+            [
+                "A * B",
+                "A * B' * Q",
+                "A * B' * Q'",
+                "A' * B * Q",
+                "A' * B * Q'",
+                "A' * B'"
+            ],
+        );
+    }
+
+    #[test]
+    fn a_leakage_condition_follows_the_inputs_through_the_cells_own_state() {
+        // R clears the master, and with CLK high the master is what Q shows: the inputs settle Q there
+        // although Q's own function reads the master rather than R. With CLK low Q holds whatever R says.
+        assert_eq!(
+            leakage_conditions(
+                r#"
+[[cell]]
+name = "DFFMR"
+inputs = ["CLK", "R"]
+[cell.internal]
+M = "!R*(!CLK + M)"
+[cell.outputs]
+Q = "CLK*M + !CLK*Q"
+"#
+            ),
+            [
+                "CLK * Q * R'",
+                "CLK * Q' * R'",
+                "CLK * R",
+                "CLK' * Q * R",
+                "CLK' * Q * R'",
+                "CLK' * Q' * R",
+                "CLK' * Q' * R'",
+            ],
+        );
+    }
+
+    #[test]
+    fn a_level_only_history_explains_stays_in_the_condition() {
+        // Q sets under A and never clears, so Q=1 is the one level it is ever observed at under A=0. The
+        // input does not settle it there — the walk through A=1 does — so the condition names it.
+        assert_eq!(
+            leakage_conditions(
+                "[[cell]]\nname = \"SET\"\ninputs = [\"A\"]\n[cell.outputs]\nQ = \"A + Q\"\n"
+            ),
+            ["A", "A' * Q"],
+        );
+    }
+
+    #[test]
+    fn a_hidden_condition_is_read_without_the_pin_it_toggles() {
+        // The condition stands on the inputs it names, and the toggled pin is not one of them. B and C
+        // leave the C-element unsettled whichever way A moves, so Q is named on both edges of A, the fall
+        // out of A=B=1 included; C alone settles Y, which is not named.
+        let tcl = emit(
+            &analyse(
+                r#"
+[[cell]]
+name = "C2BUF"
+inputs = ["A", "B", "C"]
+when = "hidden"
+[cell.outputs]
+Q = "A*B + Q*(A+B)"
+Y = "C"
+"#,
+            ),
+            NO_LEAKAGE,
+        );
+        eprintln!("{tcl}");
+        for edge in ["R", "F"] {
+            let on_a: HashSet<String> = conditions(&tcl, "define_arc", |b| {
+                b.contains("-type hidden") && b.contains(&format!("-vector {{{edge} "))
+            })
+            .into_iter()
+            .collect();
+            assert_eq!(
+                on_a,
+                HashSet::from(
+                    ["B * C * Q", "B * C' * Q", "B' * C * Q'", "B' * C' * Q'"].map(str::to_string)
+                ),
+                "A {edge}:\n{tcl}"
+            );
+        }
+    }
+
     #[test]
     fn and2_emits_leakage_states() {
         let cell = analyse(
@@ -4763,7 +4828,7 @@ Y = "A*B"
         // inputs drive it into each of them: nothing to prime, nothing to run, and the condition alone
         // states the block.
         assert_eq!(tcl.matches("define_leakage").count(), 4);
-        for needle in ["A * B * Y", "A' * B' * Y'"] {
+        for needle in ["A * B", "A * B'", "A' * B", "A' * B'"] {
             assert_eq!(Trailer::of(bare_leakage(&tcl, needle)).aliases, ["AND2"]);
         }
         for block in tcl.split("define_leakage").skip(1) {
@@ -4896,7 +4961,7 @@ Q = "A*B + Q*(A+B)"
         }
         // A leakage block fans the names into the same single trailer an arc block does.
         assert_eq!(
-            Trailer::of(bare_leakage(&tcl, "A * B * Q")).aliases,
+            Trailer::of(bare_leakage(&tcl, "A * B")).aliases,
             ["C2A", "C2B"]
         );
         let transitions: HashSet<_> = cell

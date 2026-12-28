@@ -89,6 +89,10 @@ pub struct LeakageState {
     /// The levels the cell holds at `state`: every output's settled value and every exposed internal
     /// node's level, one apiece — the rest state is the single point they are all read at.
     pub(crate) levels: RestLevels,
+    /// The condition the state is stated under: its inputs, and each output they leave unsettled
+    /// ([`Machine::condition`]). Liberate finds a state's leakage by its condition, so an output the
+    /// inputs already settle is not part of it.
+    pub(crate) condition: Minterm<Symbol>,
     /// The prevector: the input-assignment sequence that drives the cell — its internal nodes included
     /// — into this state.
     pub(crate) prevector: Vec<Minterm<Symbol>>,
@@ -111,6 +115,7 @@ impl LeakageState {
 /// admits, in exploration order. `Explored::order` holds each reachable state once, so this is one
 /// leakage state per rest state of the cell, each carrying the BFS path that reaches it.
 pub fn derive<B: Brand, C: ManagerCell>(m: &Machine<B, C>) -> Vec<LeakageState> {
+    let deltas = m.coordinate_deltas();
     m.explored
         .order
         .iter()
@@ -125,6 +130,7 @@ pub fn derive<B: Brand, C: ManagerCell>(m: &Machine<B, C>) -> Vec<LeakageState> 
                 inputs,
                 state: node.clone(),
                 levels,
+                condition: m.condition(&deltas, node, &[]),
                 prevector,
             }
         })

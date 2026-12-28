@@ -230,6 +230,10 @@ pub struct HiddenArc {
     /// Each output's HELD logic value, in `cell.outputs` order. Every output is defined at both ends of
     /// the toggle and none of them changes across it, so the values held ARE the levels at `start`.
     pub(crate) levels: ArcLevels,
+    /// The `-when` condition: the inputs the toggle leaves alone, and each held output they leave
+    /// unsettled ([`Machine::condition`]). Naming those outputs is what tells apart the stored-value
+    /// contexts of a state-holding cell that share one input vector.
+    pub(crate) condition: Minterm<Symbol>,
 }
 
 /// What [`derive`] yields for one cell: its transition arcs and its hidden internal-power arcs.
@@ -363,6 +367,7 @@ pub fn derive<B: Brand, C: ManagerCell + Send + Sync>(m: &Machine<B, C>) -> Deri
                         end: end.clone(),
                         prevector: prevector.clone(),
                         levels: levels.clone(),
+                        condition: m.condition(&deltas, node, &[related]),
                     });
                 }
             }

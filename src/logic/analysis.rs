@@ -243,6 +243,47 @@ impl<'c, B: Brand, C: ManagerCell> Machine<'c, B, C> {
         .stepped()
     }
 
+    /// The condition a block stated at `node` is conditioned on, `switching` being the input pins the block
+    /// toggles: the other inputs at the level they hold, and each output they leave unsettled at the level
+    /// it holds. `deltas` is [`Self::coordinate_deltas`], which every caller already steps with.
+    ///
+    /// Which outputs the inputs settle is what a seed of the exploration answers: settle from those
+    /// inputs with every other column absent, and a column that comes out defined is one the inputs decide
+    /// on their own. Settling is what carries an input through the cell's own state — a cleared master
+    /// decides the slave it feeds — and a switching pin is absent like the rest, since the condition does
+    /// not name it.
+    ///
+    /// Starting from absent columns, a step only ever defines more of them and never moves one already
+    /// defined, so the settle always arrives, and `node` being stable under the same inputs, whatever it
+    /// defines is the level `node` holds there. An output left out is therefore one the named inputs
+    /// already state.
+    pub(crate) fn condition(
+        &self,
+        deltas: &[machine::Delta<B, C>],
+        node: &Minterm<Symbol>,
+        switching: &[&Symbol],
+    ) -> Minterm<Symbol> {
+        let held: Vec<&Symbol> = self
+            .cell
+            .inputs
+            .iter()
+            .filter(|i| !switching.contains(i))
+            .collect();
+        let forced = machine::settle(deltas, &node.project_to(&held).project_to(node.vars()))
+            .expect("a settle from absent columns only defines more of them, so it cannot cycle");
+        debug_assert!(
+            node.is_subset_of(&forced),
+            "what the inputs settle is what the state holds"
+        );
+        let unsettled = self
+            .cell
+            .outputs
+            .iter()
+            .map(|o| &o.name)
+            .filter(|o| self.output_value(o, &forced).is_none());
+        node.project_to(held.iter().copied().chain(unsettled))
+    }
+
     /// The value of `name` at a node, or `None` when the node does not define it. Every output is a
     /// coordinate of the machine — a state variable or a combinational survivor — so the value is that
     /// node column, absent where the node leaves it undetermined. The `Option` is what the traversal
@@ -305,7 +346,7 @@ pub fn analyse_machine<B: Brand, C: ManagerCell + Send + Sync>(
     let constraints = match &cell.constraint_arcs_declared {
         // Nothing is wanted of any pin, so generation does not run and the constraint set is empty.
         ConstraintPins::Off => Vec::new(),
-        selection => constraint::constrain(&hazards, &m.cell.clock_pins)
+        selection => constraint::constrain(&m, &hazards)
             .into_iter()
             .filter(|c| c.selected_by(selection))
             .collect(),

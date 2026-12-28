@@ -202,6 +202,11 @@ output, or an internal signal of the cell.
 The artifacts write expressions in their own syntax: the `.v` model in Verilog's (`A & ~B`), the `.lib`
 and the `-when` conditions of the arcs Tcl in Liberty's (`A * B'`).
 
+The `-when` of a leakage state, a hidden arc or a constraint names the inputs held there, leaving out
+the pins the block switches, and names an output only where those inputs do not settle it. A
+C-element's leakage is stated under `A * B` where both inputs force `Q`, and under `A * B' * Q` and
+`A * B' * Q'` where it holds.
+
 ### Exposing internal nodes
 
 `expose` names an ordered list of `[cell.internal]` nodes to carry into the emitted Liberate arcs. Each
