@@ -19,6 +19,7 @@ use crate::logic::hazard::Hazard;
 use crate::logic::identify::IdentifyingOutputs;
 use crate::logic::leakage::LeakageState;
 use crate::logic::machine::{ExplorationBudget, ExplorationLimit, Explored};
+use crate::logic::start::Starts;
 
 /// The whole input file: a list of `[[cell]]` tables.
 #[derive(Debug, Deserialize)]
@@ -835,6 +836,8 @@ pub struct AnalysedCell {
     /// The outputs the `-when` of a hidden arc, a leakage state or a constraint names beside the inputs it
     /// holds. See [`crate::logic::identify`].
     pub(crate) identifying: IdentifyingOutputs,
+    /// What each record's block states of the state it starts from. See [`crate::logic::start`].
+    pub(crate) starts: Starts,
     /// The cell's detected hazards — one [`Hazard`] per (cause, outcome) pair a probe observes: a race
     /// or a pulse, settling indeterminately or oscillating (empty for cells with no such risk). The
     /// constraints that avoid them are generated separately into `constraints`.
@@ -925,19 +928,6 @@ impl AnalysedCell {
     /// Every state-bearing signal: outputs first, then internals, in declaration order.
     pub fn signals(&self) -> impl Iterator<Item = &AnalysedOutput> {
         self.outputs.iter().chain(self.internals.iter())
-    }
-
-    /// Whether the cell holds state: one of its signals is a state variable, a signal on a dependency
-    /// cycle. That classification is already in the `regions` cache — [`crate::logic::regions`] marks a
-    /// signal's region view `hysteretic` exactly when
-    /// [`crate::logic::resolve::state_variables`] names it — and the cache holds one entry per signal,
-    /// so a hysteretic entry exists exactly when that set is non-empty.
-    ///
-    /// The Liberate arc emitter gates the `-ic` initial condition on this: no block renders a walk, so
-    /// `-ic` is the whole of how a cell with memory is told what state its measured vector begins in. A
-    /// combinational cell has no state to establish and gets no `-ic`.
-    pub(crate) fn state_holding(&self) -> bool {
-        self.regions.iter().any(|r| r.hysteretic)
     }
 
     /// The view the Liberate arcs are emitted from: [`AnalysedCell::exposed_view`] where the cell
@@ -1121,6 +1111,7 @@ impl Cell {
             hazards,
             leakage,
             identifying,
+            starts,
             edge,
             explored,
         } = crate::logic::analysis::analyse_machine(
@@ -1133,14 +1124,13 @@ impl Cell {
         view.hidden_arcs = hidden_arcs;
         view.leakage = leakage;
         view.identifying = identifying;
+        view.starts = starts;
         view.constraints = constraints;
         view.hazards = hazards;
         view.edge = edge;
 
         // Cache each signal's state-table regions once, in `signals()` order, from the shared folded
-        // BDDs, so downstream emitters don't rebuild the BDDs per call site. Whether the minimised model
-        // holds any state at all is read back off this cache by `AnalysedCell::state_holding`, the
-        // regions carrying the same cyclic classifier's verdict per signal.
+        // BDDs, so downstream emitters don't rebuild the BDDs per call site.
         view.regions = derive_regions(&view, bdds);
 
         Ok(FinishedView { view, explored })
@@ -1368,6 +1358,7 @@ impl Cell {
             hidden_arcs: Vec::new(),
             leakage: Vec::new(),
             identifying: IdentifyingOutputs::default(),
+            starts: Starts::default(),
             hazards: Vec::new(),
             clock_pins: self.clock.clone(),
             constraints: Vec::new(),
@@ -2068,13 +2059,13 @@ delay = "delay_template"
     const NODES_SRC: &str = r#"
 [[cell]]
 name = ["DFFX1", "DFFX4"]
-inputs = ["CLK", "D"]
-clock = ["CLK"]
+inputs = ["CLKA", "CLKB", "D"]
+clock = ["CLKA", "CLKB"]
 expose = ["sela0"]
 [cell.internal]
-sela0 = "!CLK*D + CLK*sela0"
+sela0 = "!CLKA*D + CLKA*sela0"
 [cell.outputs]
-Q = "CLK*sela0 + !CLK*Q"
+Q = "CLKB*sela0 + !CLKB*Q"
 [cell.nodes]
 sela0 = "XI7/m"
 [cell.nodes.DFFX4]
@@ -2301,8 +2292,8 @@ M = "CLK"
         // what the model was built and explored in.
         let cell = analyse_one(NODES_SRC);
         let arcs = Deck(&[cell_arcs(&cell, ArcsTclOptions::default())]).to_string();
-        assert!(arcs.contains("-pinlist {CLK D XI7/m Q}"), "{arcs}");
-        assert!(arcs.contains("-pinlist {CLK D XI4/m Q}"), "{arcs}");
+        assert!(arcs.contains("-pinlist {CLKA CLKB D XI7/m Q}"), "{arcs}");
+        assert!(arcs.contains("-pinlist {CLKA CLKB D XI4/m Q}"), "{arcs}");
         assert!(
             !arcs.contains("sela0"),
             "the spec name is not Liberate's:\n{arcs}"
@@ -2326,68 +2317,39 @@ M = "CLK"
 
     #[test]
     fn per_alias_nodes_fan_the_arcs_out_by_group() {
-        // A block addresses its exposed column by one name, so aliases whose netlists disagree on it
-        // cannot share a block: each group names only its own aliases. A bare leakage block carries no
-        // exposed column, so it stays one block naming both; a walked one carries the column and fans
-        // out by group exactly as a measured block does.
+        // A block addresses an internal node by one name, so aliases whose netlists disagree on it cannot
+        // share a block listing it: each group names only its own. No column divides a block listing the
+        // pins alone, or none at all, and it names every alias.
         let cell = analyse_one(NODES_SRC);
         let arcs = Deck(&[cell_arcs(&cell, ArcsTclOptions::default())]).to_string();
-        for block in arcs.split("define_arc").skip(1) {
-            let block = block.split("\n\n").next().unwrap_or(block);
-            let (x1, x4) = (block.contains("XI7/m"), block.contains("XI4/m"));
-            assert!(x1 ^ x4, "a block addresses one netlist node:\n{block}");
-            assert_eq!(
-                Trailer::of(block).aliases,
-                [if x1 { "DFFX1" } else { "DFFX4" }],
-                "the block names only the aliases that agree on it:\n{block}"
-            );
-        }
-        for block in arcs.split("define_leakage").skip(1) {
-            let block = block.split("\n\n").next().unwrap_or(block);
-            let (x1, x4) = (block.contains("XI7/m"), block.contains("XI4/m"));
-            if !block.contains("-pinlist") {
-                assert!(
-                    !x1 && !x4,
-                    "a bare block carries no exposed column:\n{block}"
-                );
-                assert_eq!(
-                    Trailer::of(block).aliases,
-                    ["DFFX1", "DFFX4"],
-                    "no column divides a bare block, so it names every alias:\n{block}"
-                );
-                continue;
+        let (mut shared, mut divided) = (0, 0);
+        for block in arcs.split("\n\n").filter(|b| !b.trim().is_empty()) {
+            let aliases = Trailer::of(block).aliases;
+            match (block.contains("XI7/m"), block.contains("XI4/m")) {
+                (true, true) => panic!("a block addresses one netlist node:\n{block}"),
+                (true, false) => assert_eq!(aliases, ["DFFX1"], "{block}"),
+                (false, true) => assert_eq!(aliases, ["DFFX4"], "{block}"),
+                (false, false) => assert_eq!(aliases, ["DFFX1", "DFFX4"], "{block}"),
             }
-            assert!(
-                x1 ^ x4,
-                "a walked block addresses one netlist node:\n{block}"
-            );
-            assert_eq!(
-                Trailer::of(block).aliases,
-                [if x1 { "DFFX1" } else { "DFFX4" }],
-                "the block names only the aliases that agree on it:\n{block}"
-            );
+            *(if block.contains("/m") {
+                &mut divided
+            } else {
+                &mut shared
+            }) += 1;
         }
+        assert!(shared > 0 && divided > 0, "{shared} {divided}");
     }
 
     #[test]
     fn an_unmapped_cell_emits_one_group() {
         // The common case: nothing mapped, so every alias is named together and the exposed node keeps
         // its own name.
-        let cell = analyse_one(
-            r#"
-[[cell]]
-name = ["DFFX1", "DFFX4"]
-inputs = ["CLK", "D"]
-clock = ["CLK"]
-expose = ["sela0"]
-[cell.internal]
-sela0 = "!CLK*D + CLK*sela0"
-[cell.outputs]
-Q = "CLK*sela0 + !CLK*Q"
-"#,
-        );
+        let (unmapped, _) = NODES_SRC
+            .split_once("[cell.nodes]")
+            .expect("the fixture maps its nodes last");
+        let cell = analyse_one(unmapped);
         let arcs = Deck(&[cell_arcs(&cell, ArcsTclOptions::default())]).to_string();
-        assert!(arcs.contains("-pinlist {CLK D sela0 Q}"), "{arcs}");
+        assert!(arcs.contains("-pinlist {CLKA CLKB D sela0 Q}"), "{arcs}");
         for block in arcs.split("\n\n").filter(|b| !b.trim().is_empty()) {
             assert_eq!(
                 Trailer::of(block).aliases,
@@ -2580,11 +2542,6 @@ Q = "!QN"
                     a.name
                 );
             }
-            assert_eq!(
-                exposed.state_holding(),
-                plain.state_holding(),
-                "cell {cell}: state_holding"
-            );
             assert_same_cell_records(&exposed, &plain);
         }
     }
@@ -2609,28 +2566,56 @@ Q = "CLK*M + !CLK*Q"
         )
     }
 
+    /// A master and a slave on two clocks, as [`dff_src`] spells them. While both hold, the master's level
+    /// reaches no pin.
+    fn mcdff_src(expose: &str) -> String {
+        format!(
+            r#"
+[[cell]]
+name = "MCDFF"
+inputs = ["CLKA", "CLKB", "D"]
+clock = ["CLKA", "CLKB"]
+{expose}
+[cell.internal]
+M = "!CLKA*D + CLKA*M"
+[cell.outputs]
+Q = "CLKB*M + !CLKB*Q"
+"#
+        )
+    }
+
     /// One fixture for the exposure comparison: a TOML source that exposes an internal node, the same
-    /// cell's exposure-free spelling, and the name of the node exposure names. The two sources are
+    /// cell's exposure-free spelling, the name of the node exposure names, and whether the cell rests in
+    /// two states its pins do not tell apart, which is what a block lists the node for. The two sources are
     /// value fragments of the fixture text, so they stay `String`; the node is a signal name and
     /// carries `Symbol`.
     struct ExposureFixture {
         exposing: String,
         exposure_free: String,
         node: Symbol,
+        hidden_from_pins: bool,
     }
 
-    /// The two exposing fixtures paired with their exposure-free spelling, and the node each exposes.
+    /// The exposing fixtures paired with their exposure-free spelling, and the node each exposes.
     fn exposure_pairs() -> Vec<ExposureFixture> {
         vec![
             ExposureFixture {
                 exposing: c_element_src(r#"expose = ["QN"]"#),
                 exposure_free: c_element_src(""),
                 node: Symbol::from("QN"),
+                hidden_from_pins: false,
             },
             ExposureFixture {
                 exposing: dff_src(r#"expose = ["M"]"#),
                 exposure_free: dff_src(""),
                 node: Symbol::from("M"),
+                hidden_from_pins: false,
+            },
+            ExposureFixture {
+                exposing: mcdff_src(r#"expose = ["M"]"#),
+                exposure_free: mcdff_src(""),
+                node: Symbol::from("M"),
+                hidden_from_pins: true,
             },
         ]
     }
@@ -2814,7 +2799,7 @@ Q = "CLK*M + !CLK*Q"
         // The arcs-only claim, as an invariance of THIS binary: analyse each fixture twice, once
         // exposing and once not, and the model view every emitter but the arcs one reads emits the
         // same records either way. The arcs are where the difference lands, as the exposed node's
-        // own column.
+        // own column in the blocks that need it.
         for fixture in exposure_pairs() {
             let exposed = analyse_one(&fixture.exposing);
             let plain = analyse_one(&fixture.exposure_free);
@@ -2825,75 +2810,21 @@ Q = "CLK*M + !CLK*Q"
             let cell = exposed.repr_name();
             assert_same_cell_records(&exposed, &plain);
 
-            // The arcs differ in exactly one way: every ARC block of the exposing run lists the node
-            // among its columns, and no block of the other run does. Leakage is switched off for this
-            // comparison and asserted on its own below, where a walked block states the exposed node
-            // through its own `-pinlist`.
-            let opts = ArcsTclOptions {
-                emit_leakage: false,
-                ..Default::default()
-            };
-            let arcs = |c| Deck(&[cell_arcs(c, opts)]).to_string();
-            let pinlists = |tcl: String| -> Vec<String> {
-                tcl.lines()
-                    .map(str::trim)
-                    .filter(|l| l.starts_with("-pinlist "))
-                    .map(str::to_owned)
-                    .collect()
-            };
-            let (with_node, without_node) = (pinlists(arcs(&exposed)), pinlists(arcs(&plain)));
-            assert!(!with_node.is_empty(), "cell {cell}: the fixture emits arcs");
-            let names = |l: &str| {
-                l.split_whitespace()
+            // The deck differs in one way: the exposing run lists the node where the pins do not tell its
+            // level, and the other run lists it nowhere.
+            let lists_node = |c| {
+                let deck = Deck(&[cell_arcs(c, ArcsTclOptions::default())]).to_string();
+                deck.lines()
+                    .filter(|l| l.trim_start().starts_with("-pinlist "))
+                    .flat_map(str::split_whitespace)
                     .any(|t| t.trim_matches(['{', '}']) == node)
             };
-            assert!(
-                with_node.iter().all(|l| names(l)),
-                "cell {cell}: every exposing block lists {node}: {with_node:?}"
+            assert_eq!(
+                lists_node(&exposed),
+                fixture.hidden_from_pins,
+                "cell {cell}"
             );
-            assert!(
-                !without_node.iter().any(|l| names(l)),
-                "cell {cell}: no exposure-free block lists {node}: {without_node:?}"
-            );
-
-            // A walked leakage block states the exposed node through its own `-pinlist`, exactly as a
-            // measured block does — so it names the node under the exposing run and none does under the
-            // exposure-free one. A bare block carries no column under either run.
-            let all = ArcsTclOptions::default();
-            for (c, expect_named) in [(&exposed, true), (&plain, false)] {
-                let tcl = Deck(&[cell_arcs(c, all)]).to_string();
-                let leakage: Vec<String> = tcl
-                    .split("define_leakage")
-                    .skip(1)
-                    .map(|b| match b.find("\n\n") {
-                        Some(off) => b[..off].to_owned(),
-                        None => b.to_owned(),
-                    })
-                    .collect();
-                assert!(!leakage.is_empty(), "cell {cell}: the fixture leaks");
-                let columns = |b: &str| -> Vec<String> {
-                    b.lines()
-                        .map(str::trim)
-                        .filter(|l| l.starts_with("-pinlist "))
-                        .map(str::to_owned)
-                        .collect()
-                };
-                assert!(
-                    leakage.iter().any(|b| !columns(b).is_empty()),
-                    "cell {cell}: a walked leakage block carries columns to check"
-                );
-                for block in &leakage {
-                    let cols = columns(block);
-                    if cols.is_empty() {
-                        continue; // a bare block is column-free under either run
-                    }
-                    assert_eq!(
-                        cols.iter().any(|l| names(l)),
-                        expect_named,
-                        "cell {cell}: a walked leakage column names {node} exactly when the run exposes it: {cols:?}"
-                    );
-                }
-            }
+            assert!(!lists_node(&plain), "cell {cell}");
         }
     }
 
@@ -2913,39 +2844,6 @@ Q = "CLK*M + !CLK*Q"
                 "define_cell declared the exposed {node}:\n{tcl}"
             );
         }
-    }
-
-    #[test]
-    fn both_views_agree_on_state_holding() {
-        // Minimisation re-labels where a cell's memory lives; it never creates or destroys it. So the
-        // view that keeps the exposed nodes as coordinates holds state exactly when the model view does
-        // — including for a cell whose exposed node is plain combinational logic and has none.
-        let combinational = r#"
-[[cell]]
-name = "AN2"
-inputs = ["A", "B"]
-expose = ["W"]
-[cell.internal]
-W = "A*B"
-[cell.outputs]
-Y = "!W"
-"#;
-        let mut holding = 0;
-        for src in [
-            c_element_src(r#"expose = ["QN"]"#),
-            dff_src(r#"expose = ["M"]"#),
-            combinational.to_owned(),
-        ] {
-            let cell = analyse_one(&src);
-            assert_eq!(
-                cell.state_holding(),
-                cell.arc_view().state_holding(),
-                "cell {}: the two views disagree on state_holding",
-                cell.repr_name(),
-            );
-            holding += usize::from(cell.state_holding());
-        }
-        assert_eq!(holding, 2, "the fixtures cover both verdicts");
     }
 
     #[test]

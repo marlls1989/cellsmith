@@ -90,32 +90,32 @@ impl IdentifyingOutputs {
     }
 }
 
-/// The fewest of `outputs` that tell every two of `states` apart, each state the levels it holds them at.
-/// Any set of that size serves; taking the first in the order of `outputs` makes every run name the same.
-fn identifying<B: Brand, C: ManagerCell>(
+/// The fewest of `nodes` that tell every two of `states` apart, each state the levels it holds them at.
+/// Any set of that size serves; taking the first in the order of `nodes` makes every run name the same.
+pub(crate) fn identifying<B: Brand, C: ManagerCell>(
     builder: &BddBuilder<B, C>,
-    outputs: &[Symbol],
+    nodes: &[Symbol],
     states: &BTreeSet<&Minterm<Symbol>>,
 ) -> Vec<Symbol> {
     let states: Vec<_> = states.iter().collect();
-    // A variable states that its output is named, so a pair left alike is a cube of negations.
+    // A variable states that its node is named, so a pair left alike is a cube of negations.
     let left_alike = states.iter().enumerate().flat_map(|(i, a)| {
         states[..i].iter().map(move |b| {
-            let unnamed: Vec<_> = a.disagreement(b).map(|o| (o, Some(false))).collect();
-            Minterm::labeled(&unnamed).expect("two rows disagree on an output once")
+            let unnamed: Vec<_> = a.disagreement(b).map(|node| (node, Some(false))).collect();
+            Minterm::labeled(&unnamed).expect("two rows disagree on a node once")
         })
     });
     let tells_apart = regions::minimise_bdd(&!&points_bdd(builder, left_alike));
     let smallest = tells_apart
         .cubes()
         .map(|cube| -> Vec<usize> {
-            (0..outputs.len())
-                .filter(|&i| cube.inputs().value_of(&outputs[i]) == Some(true))
+            (0..nodes.len())
+                .filter(|&i| cube.inputs().value_of(&nodes[i]) == Some(true))
                 .collect()
         })
         .min_by(|a, b| a.len().cmp(&b.len()).then_with(|| a.cmp(b)))
-        .expect("states that differ are told apart by naming every output");
-    smallest.into_iter().map(|i| outputs[i].clone()).collect()
+        .expect("states that differ are told apart by naming every node");
+    smallest.into_iter().map(|i| nodes[i].clone()).collect()
 }
 
 #[cfg(test)]

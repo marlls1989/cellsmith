@@ -33,6 +33,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A `define_arc` carries `-ic` only where its vector leaves the start state open.** Every block of a
+  state-holding cell used to carry one. A block now does where the cell can rest in more than one state at
+  the levels its vector states before the edges, so the transition and hidden arcs of a C-element or a
+  single-clock flop carry none, and their constraints, which leave the outputs `X`, still do where the cell
+  holds.
+- **A block lists an exposed internal node only where it is needed to tell the start state apart.** Every
+  `define_arc` used to list every node in `expose`. A block now names the fewest that separate the states
+  its pins and probed nodes leave open, and none where those identify the state. Drive-strength aliases that
+  spell an internal node differently share every block that does not list it.
+- **A `define_leakage` is its condition alone wherever the pins identify the rest state.** A rest state the
+  cell had to be walked into used to carry a `-pinlist` and a `-vector` whether or not an internal node was
+  involved. They now appear where an exposed node is needed, with `-vector` forcing that node to the level
+  it rests at.
 - **A `-when` names as few outputs as identify the state beside its inputs.** The condition of a
   `define_leakage`, a hidden arc or a constraint used to name every output, so an AND2 leaked under
   `A * B * Y`; it now leaks under `A * B`. Outputs are named where the cell can rest in several states

@@ -10,8 +10,7 @@
 //! The full state is what identifies a rest state: two states a leakage block renders identically
 //! differ only in a node no column of the block carries, so a report of that conflation names their
 //! `state` minterms. The prevector is the model's path into the state — the exploration's walk over
-//! input assignments, which primes the internal nodes on the way — and is what
-//! [`LeakageState::input_forced`] reads.
+//! input assignments, which primes the internal nodes on the way.
 //!
 //! Only fully-initialised states qualify, per `Machine::arc_eligible`: a state carrying an
 //! uninitialised state variable is at an unknown state, and nothing static can be concluded from it.
@@ -92,19 +91,6 @@ pub struct LeakageState {
     /// The prevector: the input-assignment sequence that drives the cell — its internal nodes included
     /// — into this state.
     pub(crate) prevector: Vec<Minterm<Symbol>>,
-}
-
-impl LeakageState {
-    /// Whether the inputs alone drive the cell into this state, which its prevector being a single step
-    /// states.
-    ///
-    /// [`Explored::path_to`](super::machine::Explored::path_to) seeds the chain with the node itself and
-    /// then walks predecessors back to a start, so a chain of one is a node with no predecessor —
-    /// exactly one of [`Explored::seeds`](super::machine::Explored::seeds). Reaching it primes nothing:
-    /// settling from the input assignment lands there.
-    pub fn input_forced(&self) -> bool {
-        self.prevector.len() == 1
-    }
 }
 
 /// Derive the cell's static leakage states: every reachable stable state `Machine::arc_eligible`
@@ -267,7 +253,7 @@ Y = "A*B"
             );
             // A combinational cell holds nothing, so the inputs alone drive it into every one of its
             // rest states and each is its own start.
-            assert!(l.input_forced(), "no walk is needed to reach {l:?}");
+            assert_eq!(l.prevector.len(), 1, "no walk is needed to reach {l:?}");
         }
     }
 
@@ -347,7 +333,7 @@ Q = "CLK*M + !CLK*Q"
             })
             .expect("CLK=1,D=0 holding M=1");
         assert!(
-            !held_high.input_forced(),
+            held_high.prevector.len() > 1,
             "a held state is walked into: {:?}",
             held_high.prevector,
         );

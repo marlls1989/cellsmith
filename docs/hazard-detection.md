@@ -330,7 +330,8 @@ constraint. Every **pair** constraint is built the same way, whichever outcome i
   races rising, at 1 falling).
 - **Prevector** is the path from a start state to the probed state, each node projected onto the inputs —
   the same construction as a delay arc's prevector. It is a model quantity and reaches no emitted block:
-  the constraint arc states its start condition through `-ic`, as every `define_arc` does. What the walk
+  the constraint arc states its start condition as every `define_arc` does, by the levels its vector holds
+  and an `-ic` where those leave the state open. What the walk
   gives is the state itself, which the constraint carries as `Constraint::state` — every input and state
   variable at the level it holds there, including the internal nodes no column carries. The rendered
   human-readable form is the two switching edges plus any other inputs held fixed, e.g. A↓ & B↑ with R=0.
@@ -431,8 +432,9 @@ constraint — it decides how each one renders, generally or in its own context.
   a conditioned block's from its own — and marks all outputs unknown (a constraint arc measures no output
   transition). Each block names its victim nodes in a single `-probe`, so the characterisation measures
   them rather than inferring the violation from the pins; a victim node with no pin of its own — a flop's
-  master latch — is given a column on that block alone, which is what its `-ic` states the start level
-  through.
+  master latch — is given a column on that block, whatever the block's start. The outputs are unknown to
+  the vector, so the block carries an `-ic` wherever the cell can rest in several states under the inputs
+  it holds.
 - **Minimum-pulse-width arcs.** Under the same opt-in, and one `define_arc` of
   `-type min_pulse_width` rather than a pair: the two members of a setup/hold pair are the two sides
   of a separation between two pins, and a pulse has one pin. The general block's `-vector` switches
@@ -440,8 +442,8 @@ constraint — it decides how each one renders, generally or in its own context.
   level it takes in the probed state and the internals and outputs marked unknown; `-pin` and
   `-related_pin` both name that one pin; a conditioned block states the same construction under its
   own situation's `-when`. A general block's single `-probe` names a maximal node set (§8), a
-  conditioned block's the nodes its own constraint decided, and `-ic` states the start condition of
-  every column, as on every block of a state-holding cell. Liberate narrows the pulse until the
+  conditioned block's the nodes its own constraint decided, and an `-ic` states the start of every column
+  under the same rule as a pair's. Liberate narrows the pulse until the
   probed nodes stop behaving, and that measurement is what puts the
   `min_pulse_width_high`/`min_pulse_width_low` groups in Liberate's own output library — cellsmith
   writes no timing group for them into the `.lib` it emits.

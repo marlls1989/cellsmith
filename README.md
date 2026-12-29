@@ -19,7 +19,7 @@ For every cell in the input spec, cellsmith emits four artifacts:
 
 | Artifact | File | Contents |
 |----------|------|----------|
-| Liberate arcs | `<name>_arcs.tcl` | `define_arc` blocks with `R/F/1/0/X` vectors and an `-ic` start condition, plus `define_leakage` blocks — one static leakage state per fully-initialised reachable rest state, stated as the bare condition where the inputs alone drive the cell there, and through the block's own `-pinlist`/`-vector` — inputs, exposed internal nodes and outputs held at the rest state's levels — where the cell must be walked into it |
+| Liberate arcs | `<name>_arcs.tcl` | `define_arc` blocks with `R/F/1/0/X` vectors, and an `-ic` start condition where the vector leaves the start state open, plus `define_leakage` blocks — one static leakage state per fully-initialised reachable rest state, stated as the bare condition where the inputs and outputs identify it, and through the block's own `-pinlist`/`-vector` where an exposed internal node is needed to tell it apart |
 | Behavioural Verilog | `<name>.v` | one sequential UDP `primitive` per signal (outputs + internal state nodes — signals that hold memory — with a three-valued next-state table) + a `celldefine`d wrapper `module` (internals as internal `wire`s) with a `specify` block |
 | Liberty stub | `<name>.lib` | a self-contained `library (<name>) { ... }` file (Liberate can consume it directly) wrapping one `cell (...)` per cell: input `pin`s; a sequential cell gets one joint `statetable` whose columns live in their own namespace, separate from the pins: a state output **mints** its node (`Q` → `Q_st`, escalating past any real signal of that name), while a genuine internal node keeps its own name. Every node is anchored by a `direction : internal` pin carrying its `internal_node`. Each output pin is then classified against the table: an output that **is** a state node carries a `state_function` naming its minted node, an output that **depends on** state nodes carries a `state_function` over them, and an output over primary inputs alone carries a plain `function`. A cell with no state nodes gets a plain `function` per output and no `statetable` |
 | Liberate cell declaration | `<name>_cells.tcl` | `define_cell` blocks: the structural pin declaration (`-input`/`-clock`/`-async`/`-output`/`-pinlist`) and characterisation-template references (`-delay`/`-power`/`-constraint`) from `[cell.template]`/`[cell.template_overrides]` — no logic or timing; one block per distinct resolved `(delay, power, constraint)` triple, bundling the drive-strength aliases that share it. Suppressed by `--no-cells` |
@@ -63,17 +63,20 @@ Four properties follow from this construction:
 
 - **related pins are always primary inputs** — outputs and internal nodes are never arc sources
   (naming one cross-coupled output as the related pin of another would be invalid); they are established
-  *indirectly* by `-ic`, which states the level every column starts the measured vector at. cellsmith
-  finds that start state by walking its own model — a flop's `CLK→Q` start is reached by first driving
+  *indirectly*, by the levels the vector holds and, where those leave the start state open, by `-ic`.
+  cellsmith finds that start state by walking its own model — a flop's `CLK→Q` start is reached by first driving
   `D` to load the master — but the walk is not emitted;
 - **impossible arcs are never generated** — a mutex's colliding states oscillate (an oscillation
   hazard) instead of settling, so the search drops them, and no arc between its two grants is produced;
 - **input-forced transitions cascade through settling** — in a settable cross-coupled pair, toggling a
   set input flips both the output it forces (rise) and, through the coupling, that output's partner
   (fall); the search discovers both;
-- **a state-holding cell's arcs carry `-ic`**, the start-state voltage of every `-pinlist` entry, which
-  is the whole of how the start condition reaches Liberate. A purely combinational cell has no state to
-  establish, so its arcs state no start condition.
+- **an arc carries `-ic` where its vector leaves the start state open**, that is, where the cell can rest
+  in more than one state at the levels the vector states before its edges. `-ic` then gives the start
+  voltage of every `-pinlist` entry. An output the vector leaves `X` can be what is open, and so can an
+  exposed internal node; the edge a measured output makes states that output's level and nothing about
+  the nodes behind it. A purely combinational cell rests in one state under any inputs, so its arcs
+  carry no `-ic`.
 
 A cross-coupled cell is also **bistable**: co-asserting a mutex's two requests walks the joint
 next-state around a cycle it never leaves, so the machine reaches no **stable state** — an **oscillation
@@ -210,13 +213,19 @@ named.
 
 ### Exposing internal nodes
 
-`expose` names an ordered list of `[cell.internal]` nodes to carry into the emitted Liberate arcs. Each
-listed node gains its own `-pinlist`, `-vector` and `-ic` column, positioned between the inputs and the
-outputs in declared order, so the arcs can state the level it starts from, and is preserved through the
-state-space minimisation that would otherwise fold it away. Its `-vector` column reads `X` throughout:
-that line is the stimulus Liberate holds each named node to, and an internal node the cell drives must
-be free to follow the cell rather than be forced against it. `-ic` is where its start level is stated. An exposed node is
-never a `-related_pin` or a `-pin` — arc sources and targets remain primary inputs. The Liberty, Verilog,
+`expose` names an ordered list of `[cell.internal]` nodes the emitted Liberate blocks can address. Each
+is preserved through the state-space minimisation that would otherwise fold it away, and a block lists it
+where it is needed: where the cell can rest in several states that agree on every pin, the block names the
+fewest exposed nodes that tell them apart. A named node takes a column between the inputs and the outputs,
+in declared order.
+
+In a `define_arc` that column reads `X` in the `-vector` and carries the node's start voltage in the
+`-ic`: the vector is the stimulus Liberate holds each named node to, and an internal node the cell drives
+must be free to follow the cell rather than be forced against it. A `define_leakage` measures the cell at
+rest, so its `-vector` forces the node to the level it rests at. The two-clock flop below holds `M` out of
+sight of its pins while `CLKA` is high and `CLKB` low, and only the blocks starting there list `M`.
+
+An exposed node is never a `-related_pin` or a `-pin`, and `define_cell` does not list it. The Liberty, Verilog,
 statetable and `define_cell` artifacts render from the fully minimised model, so exposure does not change
 the behaviour they describe. Where the minimisation collapses a group of coordinates that hold the same
 value into one, exposure can change which member of the group supplies the surviving name, so an internal
@@ -224,14 +233,14 @@ node and the `state_function` that reads it may be written under a different nam
 
 ```toml
 [[cell]]
-name = "DFF"
-inputs = ["CLK", "D"]
-clock = ["CLK"]
-expose = ["M"]                 # carry the master latch into the arcs' -pinlist and -ic
+name = "MCDFF"
+inputs = ["CLKA", "CLKB", "D"]
+clock = ["CLKA", "CLKB"]
+expose = ["M"]                 # let a block state the master latch where no pin tells its level
 [cell.internal]
-M = "!CLK*D + CLK*M"
+M = "!CLKA*D + CLKA*M"
 [cell.outputs]
-Q = "CLK*M + !CLK*Q"
+Q = "CLKB*M + !CLKB*Q"
 ```
 
 `[cell.nodes]` says which netlist node an internal signal stands for, for the artifacts Liberate reads.
@@ -521,8 +530,8 @@ C-elements and latches, cross-coupled SR pairs, mutexes / arbiters, and cells wi
 nodes** (a master/slave flip-flop). Arcs are found by exploring the settled state machine, so related
 pins are always primary inputs, impossible arcs are never reached, input-forced transitions cascade
 through settling, and the walk into an arc's start state drives every state variable (internal ones
-included) to its value there; a state-holding cell's `-ic` line is what carries that start condition
-into the measured vector.
+included) to its value there; the vector states that start condition where its levels identify the state,
+and an `-ic` line states it where they do not.
 
 A hazard is read on two independent axes. Its **cause** is what the timing is between: a **toggle**, one
 input's edge on its own whose cascade rings around the cell's own feedback instead of settling; a
@@ -561,7 +570,8 @@ in `expose` would fix.
 Each emitted constraint arc names its **victim nodes** — the state variables whose settled value the
 hazard puts at risk, over every outcome the cause showed — in a single `-probe`, so Liberate measures
 the nodes the constraint is about. A victim node with no pin of its own, such as a flop's master latch,
-is given a `-pinlist` column on that block alone, which its `-ic` states the start level through.
+is given a `-pinlist` column on that block, which `-ic` states the start level through where the block
+carries one.
 
 ## Licence
 

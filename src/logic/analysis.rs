@@ -34,6 +34,7 @@ use crate::logic::constraint::{self, Constraint};
 use crate::logic::hazard::Hazard;
 use crate::logic::identify::IdentifyingOutputs;
 use crate::logic::leakage::{self, LeakageState};
+use crate::logic::start::{StartRow, Starts};
 use crate::logic::{machine, resolve, width};
 use crate::model::{AnalysedCell, ConstraintPins};
 
@@ -53,6 +54,9 @@ pub struct Derivations {
     pub(crate) leakage: Vec<LeakageState>,
     /// The outputs that identify each of these records' states beside the inputs it holds.
     pub(crate) identifying: IdentifyingOutputs,
+    /// Whether each record's vector identifies the state it starts from, and the exposed nodes that do
+    /// where it does not.
+    pub(crate) starts: Starts,
     pub(crate) edge: crate::logic::edge::EdgeArcs,
     /// The exploration this pass performed, handed back so a second view of the same cell projects it
     /// onto its own coordinates instead of repeating it. `None` when the pass reused an exploration.
@@ -332,6 +336,14 @@ pub fn analyse_machine<B: Brand, C: ManagerCell + Send + Sync>(
         .chain(constraints.iter().map(|c| c.held_inputs(&cell.inputs)))
         .collect();
     let identifying = IdentifyingOutputs::of(&m, &leakage, &held);
+    let rows = leakage
+        .iter()
+        .map(|l| StartRow::leakage(cell, l))
+        .chain(arcs.iter().map(|arc| StartRow::transition(cell, arc)))
+        .chain(hidden_arcs.iter().map(|h| StartRow::hidden(cell, h)))
+        .chain(constraints.iter().map(|c| StartRow::constraint(cell, c)))
+        .collect();
+    let starts = Starts::of(&m, &leakage, rows);
     Ok(Derivations {
         arcs,
         hidden_arcs,
@@ -339,6 +351,7 @@ pub fn analyse_machine<B: Brand, C: ManagerCell + Send + Sync>(
         hazards,
         leakage,
         identifying,
+        starts,
         edge,
         // Handed back only by the view that performed the exploration: the derivations above are the
         // whole of what a reusing view owes its caller.

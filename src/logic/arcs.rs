@@ -21,10 +21,9 @@
 //!      and the prevector is the BFS path — each node projected onto the inputs — that reaches the
 //!      arc's start state in cellsmith's own model, driving every state variable (internal ones
 //!      included) to its value there. It is not emitted: no `define_arc` carries a `-prevector`, and
-//!      the start condition reaches Liberate through `-ic`, which names the level of every `-pinlist`
-//!      entry. The walk is what identifies the start state, and both `-ic` and the vector's held
-//!      columns are read off its last step. (A `define_leakage` states its rest state through its own
-//!      columns — see [`super::leakage`].)
+//!      a block states its start by the levels its vector holds, and by an `-ic` where those leave the
+//!      state open (see `logic::start`). The walk is what identifies the start state, and both `-ic`
+//!      and the vector's held columns are read off its last step.
 
 use std::collections::HashSet;
 use std::fmt;
@@ -90,8 +89,8 @@ impl fmt::Display for PinEdge {
 }
 
 /// What the cell's non-input columns hold across a measured arc: each output pin's level at the arc's
-/// start state, and each exposed internal node's levels at both ends of the measurement. Liberate reads
-/// the start levels as the arc's `-ic` initial condition — the voltage each column starts the measured
+/// start state, and each exposed internal node's levels at both ends of the measurement. The start levels
+/// are what an `-ic` states, where the arc carries one — the voltage each column starts the measured
 /// vector at — while an exposed node, which the measurement observes as well as initialises, needs its
 /// end level too: it can move across an arc whose outputs all hold.
 ///
@@ -212,7 +211,7 @@ pub struct Arc {
     pub(crate) end: Minterm<Symbol>,
     /// The prevector: the input-assignment sequence that drives every state variable into `start`.
     pub(crate) prevector: Vec<Minterm<Symbol>>,
-    /// The levels the cell's outputs hold at `start` — the arc's `-ic` initial condition.
+    /// The levels the cell's outputs hold at `start`.
     pub(crate) levels: ArcLevels,
 }
 

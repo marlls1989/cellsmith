@@ -12,6 +12,7 @@ pub mod machine;
 pub mod minimise;
 pub mod regions;
 pub(crate) mod resolve;
+pub(crate) mod start;
 pub mod width;
 
 use espresso_logic::{BoolExpr, Minterm, Symbol};
