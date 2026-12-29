@@ -202,6 +202,12 @@ output, or an internal signal of the cell.
 The artifacts write expressions in their own syntax: the `.v` model in Verilog's (`A & ~B`), the `.lib`
 and the `-when` conditions of the arcs Tcl in Liberty's (`A * B'`).
 
+The `-when` of a leakage state, a hidden arc or a constraint names the inputs held there, leaving out
+the pins the block switches, and as few outputs as identify the state among those the cell can rest in
+under these inputs. A C-element's leakage is stated under `A * B` where both inputs force `Q`, and under
+`A * B' * Q` and `A * B' * Q'` where it holds. With a complementary `QN` beside `Q`, one of the two is
+named.
+
 ### Exposing internal nodes
 
 `expose` names an ordered list of `[cell.internal]` nodes to carry into the emitted Liberate arcs. Each
@@ -331,7 +337,7 @@ are in `examples/cells_cells.tcl`.
 data inputs only — clock pins (`clock`) and async pins (`async`) are excluded and instead get their
 own `-clock` and `-async` flags, each omitted (like `-input` itself) when its pin set is empty.
 `-pinlist` is unaffected by the split: it always lists every pin — inputs, clock pins and async pins,
-in declaration order — followed by the outputs. `define_cell` is purely structural: it carries no
+followed by the outputs. `define_cell` is purely structural: it carries no
 `-type`, `-when`, `-related_pin` or `-function`; timing and function live in `<name>_arcs.tcl`, not
 here.
 
@@ -508,8 +514,7 @@ Plus the standard ecosystem crates: `serde`/`toml` (spec parsing), `clap` (CLI),
 
 ## Status and scope
 
-Pins are emitted in **declaration order**. Don't-care cubes are factored via BDD paths, so a function
-may render correctly but non-minimally.
+Don't-care cubes are factored via BDD paths, so a function may render correctly but non-minimally.
 
 The **state-machine** arc engine supports state-holding cells of these shapes: self-holding
 C-elements and latches, cross-coupled SR pairs, mutexes / arbiters, and cells with **internal state

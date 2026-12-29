@@ -16,6 +16,7 @@ use crate::logic::analysis::{Derivations, Exploration};
 use crate::logic::arcs::{Arc, HiddenArc};
 use crate::logic::constraint::Constraint;
 use crate::logic::hazard::Hazard;
+use crate::logic::identify::IdentifyingOutputs;
 use crate::logic::leakage::LeakageState;
 use crate::logic::machine::{ExplorationBudget, ExplorationLimit, Explored};
 
@@ -831,6 +832,9 @@ pub struct AnalysedCell {
     /// exploration — precomputed once by the shared machine pass
     /// ([`crate::logic::analysis::analyse_machine`]) and consumed by the arcs emitter.
     pub(crate) leakage: Vec<LeakageState>,
+    /// The outputs the `-when` of a hidden arc, a leakage state or a constraint names beside the inputs it
+    /// holds. See [`crate::logic::identify`].
+    pub(crate) identifying: IdentifyingOutputs,
     /// The cell's detected hazards — one [`Hazard`] per (cause, outcome) pair a probe observes: a race
     /// or a pulse, settling indeterminately or oscillating (empty for cells with no such risk). The
     /// constraints that avoid them are generated separately into `constraints`.
@@ -1116,6 +1120,7 @@ impl Cell {
             constraints,
             hazards,
             leakage,
+            identifying,
             edge,
             explored,
         } = crate::logic::analysis::analyse_machine(
@@ -1127,6 +1132,7 @@ impl Cell {
         view.arcs = arcs;
         view.hidden_arcs = hidden_arcs;
         view.leakage = leakage;
+        view.identifying = identifying;
         view.constraints = constraints;
         view.hazards = hazards;
         view.edge = edge;
@@ -1361,6 +1367,7 @@ impl Cell {
             arcs: Vec::new(),
             hidden_arcs: Vec::new(),
             leakage: Vec::new(),
+            identifying: IdentifyingOutputs::default(),
             hazards: Vec::new(),
             clock_pins: self.clock.clone(),
             constraints: Vec::new(),

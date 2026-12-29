@@ -232,6 +232,14 @@ pub struct HiddenArc {
     pub(crate) levels: ArcLevels,
 }
 
+impl HiddenArc {
+    /// The inputs the toggle leaves alone, at the level they hold: the ones the `-when` names.
+    pub(crate) fn held_inputs(&self, inputs: &[Symbol]) -> Minterm<Symbol> {
+        self.start
+            .project_to(inputs.iter().filter(|input| **input != self.pin.pin))
+    }
+}
+
 /// What [`derive`] yields for one cell: its transition arcs and its hidden internal-power arcs.
 #[derive(Debug, Default)]
 pub struct DerivedArcs {

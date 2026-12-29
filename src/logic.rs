@@ -6,6 +6,7 @@ pub mod confluence;
 pub(crate) mod constraint;
 pub(crate) mod edge;
 pub mod hazard;
+pub(crate) mod identify;
 pub mod leakage;
 pub mod machine;
 pub mod minimise;

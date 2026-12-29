@@ -741,49 +741,49 @@ define_arc \
 define_leakage \
 	-pinlist {CLK D M Q} \
 	-vector {1 1 1 1} \
-	-when "CLK * D * M * Q" \
+	-when "CLK * D * M" \
 	{EMDFF}
 
 define_leakage \
 	-pinlist {CLK D M Q} \
 	-vector {1 0 0 0} \
-	-when "CLK * D' * M' * Q'" \
+	-when "CLK * D' * M'" \
 	{EMDFF}
 
 define_leakage \
 	-pinlist {CLK D M Q} \
 	-vector {0 1 1 1} \
-	-when "CLK' * D * M * Q" \
+	-when "CLK' * D * Q" \
 	{EMDFF}
 
 define_leakage \
 	-pinlist {CLK D M Q} \
 	-vector {1 0 1 1} \
-	-when "CLK * D' * M * Q" \
+	-when "CLK * D' * M" \
 	{EMDFF}
 
 define_leakage \
 	-pinlist {CLK D M Q} \
 	-vector {0 0 0 0} \
-	-when "CLK' * D' * M' * Q'" \
+	-when "CLK' * D' * Q'" \
 	{EMDFF}
 
 define_leakage \
 	-pinlist {CLK D M Q} \
 	-vector {1 1 0 0} \
-	-when "CLK * D * M' * Q'" \
+	-when "CLK * D * M'" \
 	{EMDFF}
 
 define_leakage \
 	-pinlist {CLK D M Q} \
 	-vector {0 0 0 1} \
-	-when "CLK' * D' * M' * Q" \
+	-when "CLK' * D' * Q" \
 	{EMDFF}
 
 define_leakage \
 	-pinlist {CLK D M Q} \
 	-vector {0 1 1 0} \
-	-when "CLK' * D * M * Q'" \
+	-when "CLK' * D * Q'" \
 	{EMDFF}
 
 define_arc \
@@ -995,49 +995,49 @@ define_arc \
 define_leakage \
 	-pinlist {CLK D Q T} \
 	-vector {1 1 1 1} \
-	-when "CLK * D * Q * T" \
+	-when "CLK * D * Q" \
 	{TAPDFF}
 
 define_leakage \
 	-pinlist {CLK D Q T} \
 	-vector {1 0 0 0} \
-	-when "CLK * D' * Q' * T'" \
+	-when "CLK * D' * Q'" \
 	{TAPDFF}
 
 define_leakage \
 	-pinlist {CLK D Q T} \
 	-vector {0 1 1 1} \
-	-when "CLK' * D * Q * T" \
+	-when "CLK' * D * Q" \
 	{TAPDFF}
 
 define_leakage \
 	-pinlist {CLK D Q T} \
 	-vector {1 0 1 1} \
-	-when "CLK * D' * Q * T" \
+	-when "CLK * D' * Q" \
 	{TAPDFF}
 
 define_leakage \
 	-pinlist {CLK D Q T} \
 	-vector {0 0 0 0} \
-	-when "CLK' * D' * Q' * T'" \
+	-when "CLK' * D' * Q'" \
 	{TAPDFF}
 
 define_leakage \
 	-pinlist {CLK D Q T} \
 	-vector {1 1 0 0} \
-	-when "CLK * D * Q' * T'" \
+	-when "CLK * D * Q'" \
 	{TAPDFF}
 
 define_leakage \
 	-pinlist {CLK D Q T} \
 	-vector {0 0 1 0} \
-	-when "CLK' * D' * Q * T'" \
+	-when "CLK' * D' * Q" \
 	{TAPDFF}
 
 define_leakage \
 	-pinlist {CLK D Q T} \
 	-vector {0 1 0 1} \
-	-when "CLK' * D * Q' * T" \
+	-when "CLK' * D * Q'" \
 	{TAPDFF}
 
 define_arc \
@@ -1449,49 +1449,49 @@ define_arc \
 define_leakage \
 	-pinlist {CLK D Q Qn} \
 	-vector {1 1 1 0} \
-	-when "CLK * D * Q * Qn'" \
+	-when "CLK * D * Q" \
 	{XN}
 
 define_leakage \
 	-pinlist {CLK D Q Qn} \
 	-vector {1 0 0 1} \
-	-when "CLK * D' * Q' * Qn" \
+	-when "CLK * D' * Q'" \
 	{XN}
 
 define_leakage \
 	-pinlist {CLK D Q Qn} \
 	-vector {0 1 1 0} \
-	-when "CLK' * D * Q * Qn'" \
+	-when "CLK' * D * Q" \
 	{XN}
 
 define_leakage \
 	-pinlist {CLK D Q Qn} \
 	-vector {1 0 1 0} \
-	-when "CLK * D' * Q * Qn'" \
+	-when "CLK * D' * Q" \
 	{XN}
 
 define_leakage \
 	-pinlist {CLK D Q Qn} \
 	-vector {0 0 0 1} \
-	-when "CLK' * D' * Q' * Qn" \
+	-when "CLK' * D' * Q'" \
 	{XN}
 
 define_leakage \
 	-pinlist {CLK D Q Qn} \
 	-vector {1 1 0 1} \
-	-when "CLK * D * Q' * Qn" \
+	-when "CLK * D * Q'" \
 	{XN}
 
 define_leakage \
 	-pinlist {CLK D Q Qn} \
 	-vector {0 0 1 0} \
-	-when "CLK' * D' * Q * Qn'" \
+	-when "CLK' * D' * Q" \
 	{XN}
 
 define_leakage \
 	-pinlist {CLK D Q Qn} \
 	-vector {0 1 0 1} \
-	-when "CLK' * D * Q' * Qn" \
+	-when "CLK' * D * Q'" \
 	{XN}
 
 define_arc \
@@ -1673,9 +1673,9 @@ define_arc \
 	-pin R \
 	{TFF}
 
-define_leakage -when "CLK' * Q' * R" {TFF}
+define_leakage -when "CLK' * R" {TFF}
 
-define_leakage -when "CLK * Q' * R" {TFF}
+define_leakage -when "CLK * R" {TFF}
 
 define_leakage \
 	-pinlist {CLK R Q} \
@@ -2092,9 +2092,9 @@ define_arc \
 	-pin R \
 	{MOR}
 
-define_leakage -when "CLK * D' * Q' * R" {MOR}
+define_leakage -when "CLK * D' * R" {MOR}
 
-define_leakage -when "CLK * D * Q' * R" {MOR}
+define_leakage -when "CLK * D * R" {MOR}
 
 define_leakage \
 	-pinlist {CLK D R Q} \
@@ -2413,9 +2413,9 @@ define_arc \
 	-pin R \
 	{MORA}
 
-define_leakage -when "CLK * D' * Q' * R" {MORA}
+define_leakage -when "CLK * D' * R" {MORA}
 
-define_leakage -when "CLK * D * Q' * R" {MORA}
+define_leakage -when "CLK * D * R" {MORA}
 
 define_leakage \
 	-pinlist {CLK D R Q} \
@@ -2734,13 +2734,13 @@ define_arc \
 	-pin R \
 	{BR}
 
-define_leakage -when "CLK' * D' * Q' * R" {BR}
+define_leakage -when "CLK' * D' * R" {BR}
 
-define_leakage -when "CLK * D' * Q' * R" {BR}
+define_leakage -when "CLK * D' * R" {BR}
 
-define_leakage -when "CLK' * D * Q' * R" {BR}
+define_leakage -when "CLK' * D * R" {BR}
 
-define_leakage -when "CLK * D * Q' * R" {BR}
+define_leakage -when "CLK * D * R" {BR}
 
 define_leakage \
 	-pinlist {CLK D R Q} \
@@ -3015,13 +3015,13 @@ define_arc \
 	-pin R \
 	{SYNCR}
 
-define_leakage -when "CLK' * D' * Q' * R" {SYNCR}
+define_leakage -when "CLK' * D' * R" {SYNCR}
 
-define_leakage -when "CLK * D' * Q' * R" {SYNCR}
+define_leakage -when "CLK * D' * R" {SYNCR}
 
-define_leakage -when "CLK' * D * Q' * R" {SYNCR}
+define_leakage -when "CLK' * D * R" {SYNCR}
 
-define_leakage -when "CLK * D * Q' * R" {SYNCR}
+define_leakage -when "CLK * D * R" {SYNCR}
 
 define_leakage \
 	-pinlist {CLK D R Q} \
@@ -3321,29 +3321,29 @@ define_arc \
 	-pin G \
 	{SYNCRG}
 
-define_leakage -when "CLK' * D' * G * Q' * R'" {SYNCRG}
+define_leakage -when "CLK' * D' * G * R'" {SYNCRG}
 
-define_leakage -when "CLK * D' * G * Q' * R'" {SYNCRG}
+define_leakage -when "CLK * D' * G * R'" {SYNCRG}
 
-define_leakage -when "CLK' * D * G * Q' * R'" {SYNCRG}
+define_leakage -when "CLK' * D * G * R'" {SYNCRG}
 
-define_leakage -when "CLK * D * G * Q' * R'" {SYNCRG}
+define_leakage -when "CLK * D * G * R'" {SYNCRG}
 
-define_leakage -when "CLK' * D' * G * Q' * R" {SYNCRG}
+define_leakage -when "CLK' * D' * G * R" {SYNCRG}
 
-define_leakage -when "CLK * D' * G * Q' * R" {SYNCRG}
+define_leakage -when "CLK * D' * G * R" {SYNCRG}
 
-define_leakage -when "CLK' * D * G * Q' * R" {SYNCRG}
+define_leakage -when "CLK' * D * G * R" {SYNCRG}
 
-define_leakage -when "CLK * D * G * Q' * R" {SYNCRG}
+define_leakage -when "CLK * D * G * R" {SYNCRG}
 
-define_leakage -when "CLK' * D' * G' * Q' * R" {SYNCRG}
+define_leakage -when "CLK' * D' * G' * R" {SYNCRG}
 
-define_leakage -when "CLK * D' * G' * Q' * R" {SYNCRG}
+define_leakage -when "CLK * D' * G' * R" {SYNCRG}
 
-define_leakage -when "CLK' * D * G' * Q' * R" {SYNCRG}
+define_leakage -when "CLK' * D * G' * R" {SYNCRG}
 
-define_leakage -when "CLK * D * G' * Q' * R" {SYNCRG}
+define_leakage -when "CLK * D * G' * R" {SYNCRG}
 
 define_leakage \
 	-pinlist {CLK D R G Q} \
@@ -3673,13 +3673,13 @@ define_arc \
 	-pin G \
 	{GATEDR}
 
-define_leakage -when "CLK' * D' * G * Q' * R" {GATEDR}
+define_leakage -when "CLK' * D' * G * R" {GATEDR}
 
-define_leakage -when "CLK * D' * G * Q' * R" {GATEDR}
+define_leakage -when "CLK * D' * G * R" {GATEDR}
 
-define_leakage -when "CLK' * D * G * Q' * R" {GATEDR}
+define_leakage -when "CLK' * D * G * R" {GATEDR}
 
-define_leakage -when "CLK * D * G * Q' * R" {GATEDR}
+define_leakage -when "CLK * D * G * R" {GATEDR}
 
 define_leakage \
 	-pinlist {CLK D R G Q} \
@@ -4145,13 +4145,13 @@ define_arc \
 	-pin G \
 	{AGATEDR}
 
-define_leakage -when "CLK' * D' * G * Q' * R" {AGATEDR}
+define_leakage -when "CLK' * D' * G * R" {AGATEDR}
 
-define_leakage -when "CLK * D' * G * Q' * R" {AGATEDR}
+define_leakage -when "CLK * D' * G * R" {AGATEDR}
 
-define_leakage -when "CLK' * D * G * Q' * R" {AGATEDR}
+define_leakage -when "CLK' * D * G * R" {AGATEDR}
 
-define_leakage -when "CLK * D * G * Q' * R" {AGATEDR}
+define_leakage -when "CLK * D * G * R" {AGATEDR}
 
 define_leakage \
 	-pinlist {CLK D R G Q} \
@@ -4592,13 +4592,13 @@ define_arc \
 	-pin R \
 	{RDFF}
 
-define_leakage -when "CLK' * D' * Q' * R" {RDFF}
+define_leakage -when "CLK' * D' * R" {RDFF}
 
-define_leakage -when "CLK * D' * Q' * R" {RDFF}
+define_leakage -when "CLK * D' * R" {RDFF}
 
-define_leakage -when "CLK' * D * Q' * R" {RDFF}
+define_leakage -when "CLK' * D * R" {RDFF}
 
-define_leakage -when "CLK * D * Q' * R" {RDFF}
+define_leakage -when "CLK * D * R" {RDFF}
 
 define_leakage \
 	-pinlist {CLK D R Q} \
@@ -4907,29 +4907,29 @@ define_arc \
 	-pin R \
 	{COEX}
 
-define_leakage -when "B * CLK' * D' * Q * R'" {COEX}
+define_leakage -when "B * CLK' * D' * R'" {COEX}
 
-define_leakage -when "B * CLK * D' * Q * R'" {COEX}
+define_leakage -when "B * CLK * D' * R'" {COEX}
 
-define_leakage -when "B * CLK' * D * Q * R'" {COEX}
+define_leakage -when "B * CLK' * D * R'" {COEX}
 
-define_leakage -when "B * CLK * D * Q * R'" {COEX}
+define_leakage -when "B * CLK * D * R'" {COEX}
 
-define_leakage -when "B' * CLK' * D' * Q' * R" {COEX}
+define_leakage -when "B' * CLK' * D' * R" {COEX}
 
-define_leakage -when "B' * CLK * D' * Q' * R" {COEX}
+define_leakage -when "B' * CLK * D' * R" {COEX}
 
-define_leakage -when "B' * CLK' * D * Q' * R" {COEX}
+define_leakage -when "B' * CLK' * D * R" {COEX}
 
-define_leakage -when "B' * CLK * D * Q' * R" {COEX}
+define_leakage -when "B' * CLK * D * R" {COEX}
 
-define_leakage -when "B * CLK' * D' * Q' * R" {COEX}
+define_leakage -when "B * CLK' * D' * R" {COEX}
 
-define_leakage -when "B * CLK * D' * Q' * R" {COEX}
+define_leakage -when "B * CLK * D' * R" {COEX}
 
-define_leakage -when "B * CLK' * D * Q' * R" {COEX}
+define_leakage -when "B * CLK' * D * R" {COEX}
 
-define_leakage -when "B * CLK * D * Q' * R" {COEX}
+define_leakage -when "B * CLK * D * R" {COEX}
 
 define_leakage \
 	-pinlist {CLK D B R Q} \
@@ -5288,29 +5288,29 @@ define_arc \
 	-pin CLR \
 	{CAFF}
 
-define_leakage -when "CLK' * CLR' * D' * PRE * Q" {CAFF}
+define_leakage -when "CLK' * CLR' * D' * PRE" {CAFF}
 
-define_leakage -when "CLK * CLR' * D' * PRE * Q" {CAFF}
+define_leakage -when "CLK * CLR' * D' * PRE" {CAFF}
 
-define_leakage -when "CLK' * CLR' * D * PRE * Q" {CAFF}
+define_leakage -when "CLK' * CLR' * D * PRE" {CAFF}
 
-define_leakage -when "CLK * CLR' * D * PRE * Q" {CAFF}
+define_leakage -when "CLK * CLR' * D * PRE" {CAFF}
 
-define_leakage -when "CLK' * CLR * D' * PRE' * Q'" {CAFF}
+define_leakage -when "CLK' * CLR * D' * PRE'" {CAFF}
 
-define_leakage -when "CLK * CLR * D' * PRE' * Q'" {CAFF}
+define_leakage -when "CLK * CLR * D' * PRE'" {CAFF}
 
-define_leakage -when "CLK' * CLR * D * PRE' * Q'" {CAFF}
+define_leakage -when "CLK' * CLR * D * PRE'" {CAFF}
 
-define_leakage -when "CLK * CLR * D * PRE' * Q'" {CAFF}
+define_leakage -when "CLK * CLR * D * PRE'" {CAFF}
 
-define_leakage -when "CLK' * CLR * D' * PRE * Q'" {CAFF}
+define_leakage -when "CLK' * CLR * D' * PRE" {CAFF}
 
-define_leakage -when "CLK * CLR * D' * PRE * Q'" {CAFF}
+define_leakage -when "CLK * CLR * D' * PRE" {CAFF}
 
-define_leakage -when "CLK' * CLR * D * PRE * Q'" {CAFF}
+define_leakage -when "CLK' * CLR * D * PRE" {CAFF}
 
-define_leakage -when "CLK * CLR * D * PRE * Q'" {CAFF}
+define_leakage -when "CLK * CLR * D * PRE" {CAFF}
 
 define_leakage \
 	-pinlist {CLK D PRE CLR Q} \
@@ -5628,9 +5628,9 @@ define_arc \
 	-pin D \
 	{DLAT}
 
-define_leakage -when "CLK * D * Q" {DLAT}
+define_leakage -when "CLK * D" {DLAT}
 
-define_leakage -when "CLK * D' * Q'" {DLAT}
+define_leakage -when "CLK * D'" {DLAT}
 
 define_leakage \
 	-pinlist {CLK D Q} \
@@ -5784,9 +5784,9 @@ define_arc \
 	-pin D \
 	{DLAT_EN}
 
-define_leakage -when "D * EN * Q" {DLAT_EN}
+define_leakage -when "D * EN" {DLAT_EN}
 
-define_leakage -when "D' * EN * Q'" {DLAT_EN}
+define_leakage -when "D' * EN" {DLAT_EN}
 
 define_leakage \
 	-pinlist {EN D Q} \
@@ -5940,9 +5940,9 @@ define_arc \
 	-pin D \
 	{DLAT_E}
 
-define_leakage -when "D * E * Q" {DLAT_E}
+define_leakage -when "D * E" {DLAT_E}
 
-define_leakage -when "D' * E * Q'" {DLAT_E}
+define_leakage -when "D' * E" {DLAT_E}
 
 define_leakage \
 	-pinlist {E D Q} \
@@ -6060,24 +6060,24 @@ define_arc \
 	-pin D \
 	{GLAT}
 
-define_leakage -when "CLK * D * Q" {GLAT}
+define_leakage -when "CLK * D" {GLAT}
 
 define_leakage \
 	-pinlist {CLK D Q} \
 	-vector {0 1 1} \
-	-when "CLK' * D * Q" \
+	-when "CLK' * D" \
 	{GLAT}
 
 define_leakage \
 	-pinlist {CLK D Q} \
 	-vector {1 0 1} \
-	-when "CLK * D' * Q" \
+	-when "CLK * D'" \
 	{GLAT}
 
 define_leakage \
 	-pinlist {CLK D Q} \
 	-vector {0 0 1} \
-	-when "CLK' * D' * Q" \
+	-when "CLK' * D'" \
 	{GLAT}
 
 define_arc \
@@ -6182,17 +6182,17 @@ define_arc \
 	-pin D \
 	{MUXLAT}
 
-define_leakage -when "CLKA * CLKB' * D * Q" {MUXLAT}
+define_leakage -when "CLKA * CLKB' * D" {MUXLAT}
 
-define_leakage -when "CLKA * CLKB * D * Q" {MUXLAT}
+define_leakage -when "CLKA * CLKB * D" {MUXLAT}
 
-define_leakage -when "CLKA' * CLKB * D * Q" {MUXLAT}
+define_leakage -when "CLKA' * CLKB * D" {MUXLAT}
 
-define_leakage -when "CLKA * CLKB' * D' * Q'" {MUXLAT}
+define_leakage -when "CLKA * CLKB' * D'" {MUXLAT}
 
-define_leakage -when "CLKA * CLKB * D' * Q'" {MUXLAT}
+define_leakage -when "CLKA * CLKB * D'" {MUXLAT}
 
-define_leakage -when "CLKA' * CLKB * D' * Q'" {MUXLAT}
+define_leakage -when "CLKA' * CLKB * D'" {MUXLAT}
 
 define_leakage \
 	-pinlist {CLKA CLKB D Q} \
@@ -6440,9 +6440,9 @@ define_arc \
 	-pin D \
 	{MCDFF}
 
-define_leakage -when "CLKA' * CLKB * D * Q" {MCDFF}
+define_leakage -when "CLKA' * CLKB * D" {MCDFF}
 
-define_leakage -when "CLKA' * CLKB * D' * Q'" {MCDFF}
+define_leakage -when "CLKA' * CLKB * D'" {MCDFF}
 
 define_leakage \
 	-pinlist {CLKA CLKB D M Q} \
@@ -6824,9 +6824,9 @@ define_arc \
 	-pin D \
 	{MCDFFX4}
 
-define_leakage -when "CLKA' * CLKB * D * Q" {MCDFFX1 MCDFFX4}
+define_leakage -when "CLKA' * CLKB * D" {MCDFFX1 MCDFFX4}
 
-define_leakage -when "CLKA' * CLKB * D' * Q'" {MCDFFX1 MCDFFX4}
+define_leakage -when "CLKA' * CLKB * D'" {MCDFFX1 MCDFFX4}
 
 define_leakage \
 	-pinlist {CLKA CLKB D XI7/m Q} \
@@ -7248,9 +7248,9 @@ define_arc \
 	-pin D \
 	{TCASC}
 
-define_leakage -when "CLK' * D * Q" {TCASC}
+define_leakage -when "CLK' * D" {TCASC}
 
-define_leakage -when "CLK' * D' * Q'" {TCASC}
+define_leakage -when "CLK' * D'" {TCASC}
 
 define_leakage \
 	-pinlist {CLK D Q} \
@@ -8610,9 +8610,9 @@ define_arc \
 	-pin CLK \
 	{ICG}
 
-define_leakage -when "CLK' * EN * GCLK'" {ICG}
+define_leakage -when "CLK' * EN" {ICG}
 
-define_leakage -when "CLK' * EN' * GCLK'" {ICG}
+define_leakage -when "CLK' * EN'" {ICG}
 
 define_leakage \
 	-pinlist {CLK EN GCLK} \
@@ -8832,32 +8832,32 @@ define_arc \
 	-pin RB \
 	{ICM}
 
-define_leakage -when "CLKA' * CLKB' * GCLK' * RA * RB * S'" {ICM}
+define_leakage -when "CLKA' * CLKB' * RA * RB * S'" {ICM}
 
-define_leakage -when "CLKA * CLKB' * GCLK' * RA * RB * S'" {ICM}
+define_leakage -when "CLKA * CLKB' * RA * RB * S'" {ICM}
 
-define_leakage -when "CLKA' * CLKB * GCLK' * RA * RB * S'" {ICM}
+define_leakage -when "CLKA' * CLKB * RA * RB * S'" {ICM}
 
-define_leakage -when "CLKA * CLKB * GCLK' * RA * RB * S'" {ICM}
+define_leakage -when "CLKA * CLKB * RA * RB * S'" {ICM}
 
-define_leakage -when "CLKA' * CLKB' * GCLK' * RA * RB * S" {ICM}
+define_leakage -when "CLKA' * CLKB' * RA * RB * S" {ICM}
 
-define_leakage -when "CLKA * CLKB' * GCLK' * RA * RB * S" {ICM}
+define_leakage -when "CLKA * CLKB' * RA * RB * S" {ICM}
 
-define_leakage -when "CLKA' * CLKB * GCLK' * RA * RB * S" {ICM}
+define_leakage -when "CLKA' * CLKB * RA * RB * S" {ICM}
 
-define_leakage -when "CLKA * CLKB * GCLK' * RA * RB * S" {ICM}
+define_leakage -when "CLKA * CLKB * RA * RB * S" {ICM}
 
 define_leakage \
 	-pinlist {CLKA CLKB RA RB S sela1 sela2 enA selb1 selb2 enB GCLK} \
 	-vector {0 0 0 1 0 1 0 0 0 0 0 0} \
-	-when "CLKA' * CLKB' * GCLK' * RA' * RB * S'" \
+	-when "CLKA' * CLKB' * RA' * RB * S'" \
 	{ICM}
 
 define_leakage \
 	-pinlist {CLKA CLKB RA RB S sela1 sela2 enA selb1 selb2 enB GCLK} \
 	-vector {0 0 1 0 0 0 0 0 0 0 0 0} \
-	-when "CLKA' * CLKB' * GCLK' * RA * RB' * S'" \
+	-when "CLKA' * CLKB' * RA * RB' * S'" \
 	{ICM}
 
 define_leakage \
@@ -8869,13 +8869,13 @@ define_leakage \
 define_leakage \
 	-pinlist {CLKA CLKB RA RB S sela1 sela2 enA selb1 selb2 enB GCLK} \
 	-vector {1 0 1 0 0 0 0 0 0 0 0 0} \
-	-when "CLKA * CLKB' * GCLK' * RA * RB' * S'" \
+	-when "CLKA * CLKB' * RA * RB' * S'" \
 	{ICM}
 
 define_leakage \
 	-pinlist {CLKA CLKB RA RB S sela1 sela2 enA selb1 selb2 enB GCLK} \
 	-vector {0 1 0 1 0 1 0 0 0 0 0 0} \
-	-when "CLKA' * CLKB * GCLK' * RA' * RB * S'" \
+	-when "CLKA' * CLKB * RA' * RB * S'" \
 	{ICM}
 
 define_leakage \
@@ -8899,13 +8899,13 @@ define_leakage \
 define_leakage \
 	-pinlist {CLKA CLKB RA RB S sela1 sela2 enA selb1 selb2 enB GCLK} \
 	-vector {0 0 0 1 1 0 0 0 0 0 0 0} \
-	-when "CLKA' * CLKB' * GCLK' * RA' * RB * S" \
+	-when "CLKA' * CLKB' * RA' * RB * S" \
 	{ICM}
 
 define_leakage \
 	-pinlist {CLKA CLKB RA RB S sela1 sela2 enA selb1 selb2 enB GCLK} \
 	-vector {0 0 1 0 1 0 0 0 1 0 0 0} \
-	-when "CLKA' * CLKB' * GCLK' * RA * RB' * S" \
+	-when "CLKA' * CLKB' * RA * RB' * S" \
 	{ICM}
 
 define_leakage \
@@ -8917,13 +8917,13 @@ define_leakage \
 define_leakage \
 	-pinlist {CLKA CLKB RA RB S sela1 sela2 enA selb1 selb2 enB GCLK} \
 	-vector {1 0 1 0 1 0 0 0 1 0 0 0} \
-	-when "CLKA * CLKB' * GCLK' * RA * RB' * S" \
+	-when "CLKA * CLKB' * RA * RB' * S" \
 	{ICM}
 
 define_leakage \
 	-pinlist {CLKA CLKB RA RB S sela1 sela2 enA selb1 selb2 enB GCLK} \
 	-vector {0 1 0 1 1 0 0 0 0 0 0 0} \
-	-when "CLKA' * CLKB * GCLK' * RA' * RB * S" \
+	-when "CLKA' * CLKB * RA' * RB * S" \
 	{ICM}
 
 define_leakage \
@@ -8953,7 +8953,7 @@ define_leakage \
 define_leakage \
 	-pinlist {CLKA CLKB RA RB S sela1 sela2 enA selb1 selb2 enB GCLK} \
 	-vector {0 0 0 0 0 1 0 0 0 0 0 0} \
-	-when "CLKA' * CLKB' * GCLK' * RA' * RB' * S'" \
+	-when "CLKA' * CLKB' * RA' * RB' * S'" \
 	{ICM}
 
 define_leakage \
@@ -8983,19 +8983,19 @@ define_leakage \
 define_leakage \
 	-pinlist {CLKA CLKB RA RB S sela1 sela2 enA selb1 selb2 enB GCLK} \
 	-vector {0 0 1 0 1 0 0 0 1 1 1 0} \
-	-when "CLKA' * CLKB' * GCLK' * RA * RB' * S" \
+	-when "CLKA' * CLKB' * RA * RB' * S" \
 	{ICM}
 
 define_leakage \
 	-pinlist {CLKA CLKB RA RB S sela1 sela2 enA selb1 selb2 enB GCLK} \
 	-vector {1 0 1 0 1 0 0 0 1 1 1 0} \
-	-when "CLKA * CLKB' * GCLK' * RA * RB' * S" \
+	-when "CLKA * CLKB' * RA * RB' * S" \
 	{ICM}
 
 define_leakage \
 	-pinlist {CLKA CLKB RA RB S sela1 sela2 enA selb1 selb2 enB GCLK} \
 	-vector {0 0 0 0 1 0 0 0 1 0 0 0} \
-	-when "CLKA' * CLKB' * GCLK' * RA' * RB' * S" \
+	-when "CLKA' * CLKB' * RA' * RB' * S" \
 	{ICM}
 
 define_leakage \
@@ -9031,13 +9031,13 @@ define_leakage \
 define_leakage \
 	-pinlist {CLKA CLKB RA RB S sela1 sela2 enA selb1 selb2 enB GCLK} \
 	-vector {0 0 0 1 0 1 1 1 0 0 0 0} \
-	-when "CLKA' * CLKB' * GCLK' * RA' * RB * S'" \
+	-when "CLKA' * CLKB' * RA' * RB * S'" \
 	{ICM}
 
 define_leakage \
 	-pinlist {CLKA CLKB RA RB S sela1 sela2 enA selb1 selb2 enB GCLK} \
 	-vector {0 1 0 1 0 1 1 1 0 0 0 0} \
-	-when "CLKA' * CLKB * GCLK' * RA' * RB * S'" \
+	-when "CLKA' * CLKB * RA' * RB * S'" \
 	{ICM}
 
 define_leakage \
@@ -9073,13 +9073,13 @@ define_leakage \
 define_leakage \
 	-pinlist {CLKA CLKB RA RB S sela1 sela2 enA selb1 selb2 enB GCLK} \
 	-vector {0 0 0 0 1 0 0 0 1 1 1 0} \
-	-when "CLKA' * CLKB' * GCLK' * RA' * RB' * S" \
+	-when "CLKA' * CLKB' * RA' * RB' * S" \
 	{ICM}
 
 define_leakage \
 	-pinlist {CLKA CLKB RA RB S sela1 sela2 enA selb1 selb2 enB GCLK} \
 	-vector {0 0 1 0 0 0 0 0 0 1 1 0} \
-	-when "CLKA' * CLKB' * GCLK' * RA * RB' * S'" \
+	-when "CLKA' * CLKB' * RA * RB' * S'" \
 	{ICM}
 
 define_leakage \
@@ -9097,7 +9097,7 @@ define_leakage \
 define_leakage \
 	-pinlist {CLKA CLKB RA RB S sela1 sela2 enA selb1 selb2 enB GCLK} \
 	-vector {1 0 1 0 0 0 0 0 0 1 1 0} \
-	-when "CLKA * CLKB' * GCLK' * RA * RB' * S'" \
+	-when "CLKA * CLKB' * RA * RB' * S'" \
 	{ICM}
 
 define_leakage \
@@ -9133,13 +9133,13 @@ define_leakage \
 define_leakage \
 	-pinlist {CLKA CLKB RA RB S sela1 sela2 enA selb1 selb2 enB GCLK} \
 	-vector {0 0 0 0 0 1 1 1 0 0 0 0} \
-	-when "CLKA' * CLKB' * GCLK' * RA' * RB' * S'" \
+	-when "CLKA' * CLKB' * RA' * RB' * S'" \
 	{ICM}
 
 define_leakage \
 	-pinlist {CLKA CLKB RA RB S sela1 sela2 enA selb1 selb2 enB GCLK} \
 	-vector {0 0 0 1 1 0 1 1 0 0 0 0} \
-	-when "CLKA' * CLKB' * GCLK' * RA' * RB * S" \
+	-when "CLKA' * CLKB' * RA' * RB * S" \
 	{ICM}
 
 define_leakage \
@@ -9157,7 +9157,7 @@ define_leakage \
 define_leakage \
 	-pinlist {CLKA CLKB RA RB S sela1 sela2 enA selb1 selb2 enB GCLK} \
 	-vector {0 1 0 1 1 0 1 1 0 0 0 0} \
-	-when "CLKA' * CLKB * GCLK' * RA' * RB * S" \
+	-when "CLKA' * CLKB * RA' * RB * S" \
 	{ICM}
 
 define_leakage \
@@ -9187,7 +9187,7 @@ define_leakage \
 define_leakage \
 	-pinlist {CLKA CLKB RA RB S sela1 sela2 enA selb1 selb2 enB GCLK} \
 	-vector {0 0 0 0 0 0 0 0 0 1 1 0} \
-	-when "CLKA' * CLKB' * GCLK' * RA' * RB' * S'" \
+	-when "CLKA' * CLKB' * RA' * RB' * S'" \
 	{ICM}
 
 define_leakage \
@@ -9247,7 +9247,7 @@ define_leakage \
 define_leakage \
 	-pinlist {CLKA CLKB RA RB S sela1 sela2 enA selb1 selb2 enB GCLK} \
 	-vector {0 0 0 0 1 0 1 1 0 0 0 0} \
-	-when "CLKA' * CLKB' * GCLK' * RA' * RB' * S" \
+	-when "CLKA' * CLKB' * RA' * RB' * S" \
 	{ICM}
 
 define_leakage \
@@ -9421,7 +9421,7 @@ define_leakage \
 define_leakage \
 	-pinlist {CLKA CLKB RA RB S sela1 sela2 enA selb1 selb2 enB GCLK} \
 	-vector {0 0 0 0 1 0 1 1 0 1 1 0} \
-	-when "CLKA' * CLKB' * GCLK' * RA' * RB' * S" \
+	-when "CLKA' * CLKB' * RA' * RB' * S" \
 	{ICM}
 
 define_leakage \
@@ -9439,7 +9439,7 @@ define_leakage \
 define_leakage \
 	-pinlist {CLKA CLKB RA RB S sela1 sela2 enA selb1 selb2 enB GCLK} \
 	-vector {0 0 0 0 0 0 1 1 0 1 1 0} \
-	-when "CLKA' * CLKB' * GCLK' * RA' * RB' * S'" \
+	-when "CLKA' * CLKB' * RA' * RB' * S'" \
 	{ICM}
 
 define_leakage \
@@ -9926,9 +9926,9 @@ define_arc \
 	-pin C \
 	{GL}
 
-define_leakage -when "C' * D * Y'" {GL}
+define_leakage -when "C' * D" {GL}
 
-define_leakage -when "C' * D' * Y'" {GL}
+define_leakage -when "C' * D'" {GL}
 
 define_leakage \
 	-pinlist {C D Y} \
@@ -10132,116 +10132,116 @@ define_arc \
 	-pin C \
 	{MIX}
 
-define_leakage -when "A' * B' * C' * D * Y' * Z'" {MIX}
+define_leakage -when "A' * B' * C' * D" {MIX}
 
-define_leakage -when "A * B' * C' * D * Y' * Z'" {MIX}
+define_leakage -when "A * B' * C' * D" {MIX}
 
-define_leakage -when "A' * B * C' * D * Y' * Z'" {MIX}
+define_leakage -when "A' * B * C' * D" {MIX}
 
-define_leakage -when "A * B * C' * D * Y' * Z" {MIX}
+define_leakage -when "A * B * C' * D" {MIX}
 
-define_leakage -when "A' * B' * C' * D' * Y' * Z'" {MIX}
+define_leakage -when "A' * B' * C' * D'" {MIX}
 
-define_leakage -when "A * B' * C' * D' * Y' * Z'" {MIX}
+define_leakage -when "A * B' * C' * D'" {MIX}
 
-define_leakage -when "A' * B * C' * D' * Y' * Z'" {MIX}
+define_leakage -when "A' * B * C' * D'" {MIX}
 
-define_leakage -when "A * B * C' * D' * Y' * Z" {MIX}
+define_leakage -when "A * B * C' * D'" {MIX}
 
 define_leakage \
 	-pinlist {A B C D Y Z} \
 	-vector {0 0 1 1 1 0} \
-	-when "A' * B' * C * D * Y * Z'" \
+	-when "A' * B' * C * D * Y" \
 	{MIX}
 
 define_leakage \
 	-pinlist {A B C D Y Z} \
 	-vector {1 0 1 1 1 0} \
-	-when "A * B' * C * D * Y * Z'" \
+	-when "A * B' * C * D * Y" \
 	{MIX}
 
 define_leakage \
 	-pinlist {A B C D Y Z} \
 	-vector {0 1 1 1 1 0} \
-	-when "A' * B * C * D * Y * Z'" \
+	-when "A' * B * C * D * Y" \
 	{MIX}
 
 define_leakage \
 	-pinlist {A B C D Y Z} \
 	-vector {1 1 1 1 1 1} \
-	-when "A * B * C * D * Y * Z" \
+	-when "A * B * C * D * Y" \
 	{MIX}
 
 define_leakage \
 	-pinlist {A B C D Y Z} \
 	-vector {0 0 1 0 0 0} \
-	-when "A' * B' * C * D' * Y' * Z'" \
+	-when "A' * B' * C * D' * Y'" \
 	{MIX}
 
 define_leakage \
 	-pinlist {A B C D Y Z} \
 	-vector {1 0 1 0 0 0} \
-	-when "A * B' * C * D' * Y' * Z'" \
+	-when "A * B' * C * D' * Y'" \
 	{MIX}
 
 define_leakage \
 	-pinlist {A B C D Y Z} \
 	-vector {0 1 1 0 0 0} \
-	-when "A' * B * C * D' * Y' * Z'" \
+	-when "A' * B * C * D' * Y'" \
 	{MIX}
 
 define_leakage \
 	-pinlist {A B C D Y Z} \
 	-vector {1 1 1 0 0 1} \
-	-when "A * B * C * D' * Y' * Z" \
+	-when "A * B * C * D' * Y'" \
 	{MIX}
 
 define_leakage \
 	-pinlist {A B C D Y Z} \
 	-vector {0 0 1 0 1 0} \
-	-when "A' * B' * C * D' * Y * Z'" \
+	-when "A' * B' * C * D' * Y" \
 	{MIX}
 
 define_leakage \
 	-pinlist {A B C D Y Z} \
 	-vector {1 0 1 0 1 0} \
-	-when "A * B' * C * D' * Y * Z'" \
+	-when "A * B' * C * D' * Y" \
 	{MIX}
 
 define_leakage \
 	-pinlist {A B C D Y Z} \
 	-vector {0 1 1 0 1 0} \
-	-when "A' * B * C * D' * Y * Z'" \
+	-when "A' * B * C * D' * Y" \
 	{MIX}
 
 define_leakage \
 	-pinlist {A B C D Y Z} \
 	-vector {1 1 1 0 1 1} \
-	-when "A * B * C * D' * Y * Z" \
+	-when "A * B * C * D' * Y" \
 	{MIX}
 
 define_leakage \
 	-pinlist {A B C D Y Z} \
 	-vector {0 0 1 1 0 0} \
-	-when "A' * B' * C * D * Y' * Z'" \
+	-when "A' * B' * C * D * Y'" \
 	{MIX}
 
 define_leakage \
 	-pinlist {A B C D Y Z} \
 	-vector {1 0 1 1 0 0} \
-	-when "A * B' * C * D * Y' * Z'" \
+	-when "A * B' * C * D * Y'" \
 	{MIX}
 
 define_leakage \
 	-pinlist {A B C D Y Z} \
 	-vector {0 1 1 1 0 0} \
-	-when "A' * B * C * D * Y' * Z'" \
+	-when "A' * B * C * D * Y'" \
 	{MIX}
 
 define_leakage \
 	-pinlist {A B C D Y Z} \
 	-vector {1 1 1 1 0 1} \
-	-when "A * B * C * D * Y' * Z" \
+	-when "A * B * C * D * Y'" \
 	{MIX}
 
 define_arc \
@@ -10388,13 +10388,13 @@ define_arc \
 	-pin E \
 	{TRW}
 
-define_leakage -when "C' * D * E' * Z2'" {TRW}
+define_leakage -when "C' * D * E'" {TRW}
 
-define_leakage -when "C' * D * E * Z2" {TRW}
+define_leakage -when "C' * D * E" {TRW}
 
-define_leakage -when "C' * D' * E' * Z2'" {TRW}
+define_leakage -when "C' * D' * E'" {TRW}
 
-define_leakage -when "C' * D' * E * Z2" {TRW}
+define_leakage -when "C' * D' * E" {TRW}
 
 define_leakage \
 	-pinlist {C D E L Z2} \
@@ -10405,7 +10405,7 @@ define_leakage \
 define_leakage \
 	-pinlist {C D E L Z2} \
 	-vector {1 1 1 1 1} \
-	-when "C * D * E * Z2" \
+	-when "C * D * E" \
 	{TRW}
 
 define_leakage \
@@ -10417,7 +10417,7 @@ define_leakage \
 define_leakage \
 	-pinlist {C D E L Z2} \
 	-vector {1 0 1 0 1} \
-	-when "C * D' * E * Z2" \
+	-when "C * D' * E" \
 	{TRW}
 
 define_leakage \
@@ -10429,7 +10429,7 @@ define_leakage \
 define_leakage \
 	-pinlist {C D E L Z2} \
 	-vector {1 0 1 1 1} \
-	-when "C * D' * E * Z2" \
+	-when "C * D' * E" \
 	{TRW}
 
 define_leakage \
@@ -10441,7 +10441,7 @@ define_leakage \
 define_leakage \
 	-pinlist {C D E L Z2} \
 	-vector {1 1 1 0 1} \
-	-when "C * D * E * Z2" \
+	-when "C * D * E" \
 	{TRW}
 
 define_arc \
@@ -10572,9 +10572,9 @@ define_arc \
 	-pin Q_st \
 	{COLL}
 
-define_leakage -when "A * Q * Q_st" {COLL}
+define_leakage -when "A * Q_st" {COLL}
 
-define_leakage -when "A' * Q' * Q_st'" {COLL}
+define_leakage -when "A' * Q_st'" {COLL}
 
 define_leakage \
 	-pinlist {A Q_st Q} \
@@ -10860,32 +10860,32 @@ define_arc \
 	-pin B \
 	{C2P}
 
-define_leakage -when "A * B * Q * Qc * Qn'" {C2P}
+define_leakage -when "A * B" {C2P}
 
-define_leakage -when "A' * B' * Q' * Qc' * Qn" {C2P}
+define_leakage -when "A' * B'" {C2P}
 
 define_leakage \
 	-pinlist {A B Q Qc Qn} \
 	-vector {0 1 1 1 0} \
-	-when "A' * B * Q * Qc * Qn'" \
+	-when "A' * B * Q" \
 	{C2P}
 
 define_leakage \
 	-pinlist {A B Q Qc Qn} \
 	-vector {1 0 1 1 0} \
-	-when "A * B' * Q * Qc * Qn'" \
+	-when "A * B' * Q" \
 	{C2P}
 
 define_leakage \
 	-pinlist {A B Q Qc Qn} \
 	-vector {1 0 0 0 1} \
-	-when "A * B' * Q' * Qc' * Qn" \
+	-when "A * B' * Q'" \
 	{C2P}
 
 define_leakage \
 	-pinlist {A B Q Qc Qn} \
 	-vector {0 1 0 0 1} \
-	-when "A' * B * Q' * Qc' * Qn" \
+	-when "A' * B * Q'" \
 	{C2P}
 
 define_arc \
@@ -11110,17 +11110,17 @@ define_arc \
 	-pin R \
 	{RC2}
 
-define_leakage -when "A * B * Q * R'" {RC2}
+define_leakage -when "A * B * R'" {RC2}
 
-define_leakage -when "A' * B' * Q' * R" {RC2}
+define_leakage -when "A' * B' * R" {RC2}
 
-define_leakage -when "A * B' * Q' * R" {RC2}
+define_leakage -when "A * B' * R" {RC2}
 
-define_leakage -when "A' * B * Q' * R" {RC2}
+define_leakage -when "A' * B * R" {RC2}
 
-define_leakage -when "A * B * Q' * R" {RC2}
+define_leakage -when "A * B * R" {RC2}
 
-define_leakage -when "A' * B' * Q' * R'" {RC2}
+define_leakage -when "A' * B' * R'" {RC2}
 
 define_leakage \
 	-pinlist {A B R Q} \

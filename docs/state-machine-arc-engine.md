@@ -361,6 +361,17 @@ Selecting the class (`--when`, or the per-cell `when` key) adds a **conditioned 
 derived arc of that class comes back as its own block carrying its own condition, so a firing can appear
 twice — once as its transition's general representative, once with its `-when` line.
 
+A hidden arc's condition names the inputs the toggle leaves alone, and a constraint's the inputs it does
+not switch; a leakage state's names every input. Each then names the **fewest outputs that identify the
+state** among the cell's rest states under those inputs, at the level they hold. An output every one of
+those states holds alike is not named, and of two outputs that follow each other one is enough.
+
+Two states are told apart by any output they hold at different levels, so a set of outputs fails exactly
+where it leaves out every output some pair disagrees on. Those failures are a cover with one cube per
+pair; its complement, minimised by Espresso, has one cube per set that no output can be dropped from, and
+the smallest is the one named (`src/logic/identify.rs`). Every state under the same inputs is named by the
+same outputs, so no combination of levels satisfies the conditions of two of them.
+
 Because `-type` is part of the grouping, a transition that classifies **`edge` from one machine start
 state and `combinational` from another** falls in two groups and emits **both** blocks unconditionally.
 That is the intended output: `-type` declares the arc's nature to Liberate and is decided per firing, so
@@ -374,8 +385,8 @@ not the input assignment that reaches it: two rest states can share an input ass
 in what the cell holds internally — a bistable's whole point — so stating the input assignment alone
 would conflate them.
 
-A rest state the inputs alone drive the cell into is stated by its `-when`: the inputs held there and
-the level every output settles at, and the block is that one line. A rest state the cell reaches only
+A rest state the inputs alone drive the cell into is stated by its `-when`: the inputs held there, which
+settle every output, and the block is that one line. A rest state the cell reaches only
 through a sequence of input changes — one it must be walked into — states itself through the block's own
 columns instead. `-pinlist` names the inputs, then the cell's exposed internal nodes, then the outputs,
 and `-vector` holds every one of those columns at the level the rest state carries. A `-vector` column

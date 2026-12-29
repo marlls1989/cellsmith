@@ -124,6 +124,22 @@ impl Constraint {
         self.nodes.vars()
     }
 
+    /// The inputs this constraint does not switch, at the level they hold in the probed state: the ones
+    /// the `-when` of every one of its blocks names.
+    pub(crate) fn held_inputs(&self, inputs: &[Symbol]) -> Minterm<Symbol> {
+        let other = match &self.kind {
+            ConstraintKind::SetupHold { clock: other } | ConstraintKind::NonSeq { other } => {
+                Some(&other.pin)
+            }
+            ConstraintKind::MinPulseWidth => None,
+        };
+        self.state.project_to(
+            inputs
+                .iter()
+                .filter(|input| **input != self.pin.pin && Some(*input) != other),
+        )
+    }
+
     /// Does `selection` ask for this constraint? The pins that reach it are the ones its KIND gives a
     /// role to, so the answer is read off the variant rather than off whichever end happens to be
     /// stored in [`Constraint::pin`].
