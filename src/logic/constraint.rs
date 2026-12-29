@@ -43,15 +43,12 @@
 //! learns that the nodes the cell exposes do not distinguish two situations it is being asked to
 //! characterise.
 
-use espresso_logic::bdd::{Brand, ManagerCell};
 use espresso_logic::{Minterm, Symbol};
 use indexmap::map::Entry;
 use indexmap::IndexMap;
 
-use crate::logic::analysis::Machine;
 use crate::logic::arcs::{ArcLevels, PinEdge};
 use crate::logic::hazard::{Cause, Hazard};
-use crate::logic::machine::Delta;
 use crate::model::ConstraintPins;
 
 /// What a constraint relates its pin to: the other pin of a separation, or the pin itself.
@@ -92,12 +89,6 @@ pub(crate) struct Constraint {
     /// The levels the cell's outputs hold in that state — the constraint arc's `-ic` initial condition,
     /// sampled at the same probed state as `prevector`.
     pub(crate) levels: ArcLevels,
-    /// The `-when` condition every block of the constraint carries: the inputs it does not switch, and
-    /// each held output they leave unsettled ([`Machine::condition`]). A constraint `-vector` marks every
-    /// output `X` — the block states when the switching edges may land and measures nothing the cell does
-    /// in response — so those outputs are what tells two contexts of a state-holding cell apart, one
-    /// input assignment reaching each over a different stored value.
-    pub(crate) condition: Minterm<Symbol>,
     /// The nodes the constrained cause attacks — each a state variable whose settled value it puts at
     /// risk, a flop's master latch under the race between its clock and its data — at the level it holds
     /// at the probed state. The row's variables ARE the victims: the union of the victims every outcome
@@ -133,6 +124,22 @@ impl Constraint {
         self.nodes.vars()
     }
 
+    /// The inputs this constraint does not switch, at the level they hold in the probed state: the ones
+    /// the `-when` of every one of its blocks names.
+    pub(crate) fn held_inputs(&self, inputs: &[Symbol]) -> Minterm<Symbol> {
+        let other = match &self.kind {
+            ConstraintKind::SetupHold { clock: other } | ConstraintKind::NonSeq { other } => {
+                Some(&other.pin)
+            }
+            ConstraintKind::MinPulseWidth => None,
+        };
+        self.state.project_to(
+            inputs
+                .iter()
+                .filter(|input| **input != self.pin.pin && Some(*input) != other),
+        )
+    }
+
     /// Does `selection` ask for this constraint? The pins that reach it are the ones its KIND gives a
     /// role to, so the answer is read off the variant rather than off whichever end happens to be
     /// stored in [`Constraint::pin`].
@@ -156,17 +163,13 @@ impl Constraint {
 }
 
 /// Generate the constraints that avoid a cell's detected hazards: one [`Constraint`] per detected
-/// [`Hazard`] whose cause calls for one, deduplicated per situation (see the module note). `m` is the
-/// machine they were detected on. The constraints come out in the order `hazards` first reaches each
-/// situation, so one input always gives one order.
-pub(crate) fn constrain<B: Brand, C: ManagerCell>(
-    m: &Machine<B, C>,
-    hazards: &[Hazard],
-) -> Vec<Constraint> {
-    let deltas = m.coordinate_deltas();
+/// [`Hazard`] whose cause calls for one, deduplicated per situation (see the module note). `clock_pins`
+/// are the cell's declared clocks, which decide a separation's kind and nothing else. The constraints
+/// come out in the order `hazards` first reaches each situation, so one input always gives one order.
+pub(crate) fn constrain(hazards: &[Hazard], clock_pins: &[Symbol]) -> Vec<Constraint> {
     let mut found: IndexMap<Situation, Constraint> = IndexMap::new();
     for hazard in hazards {
-        if let Some(c) = remedy(m, &deltas, hazard) {
+        if let Some(c) = remedy(hazard, clock_pins) {
             record(&mut found, c);
         }
     }
@@ -177,20 +180,16 @@ pub(crate) fn constrain<B: Brand, C: ManagerCell>(
 /// lone toggle, which names one edge and so no separation.
 ///
 /// The views the constraint inherits are the hazard's samples of its one probed state (see [`Hazard`]),
-/// and this is where they are copied onward, so it is where the prevector is checked against that state:
-/// its last step is the probed state's input projection, so the state fixes every input that step names
-/// and fixes it the same way — set-wise, the state's assignments are contained in the step's.
-fn remedy<B: Brand, C: ManagerCell>(
-    m: &Machine<B, C>,
-    deltas: &[Delta<B, C>],
-    hazard: &Hazard,
-) -> Option<Constraint> {
+/// and this is where they are copied onward, so it is where the part of that a record can check without
+/// a machine is checked: the prevector's last step is the probed state's input projection, so the state
+/// fixes every input that step names and fixes it the same way — set-wise, the state's assignments are
+/// contained in the step's. The pin levels cannot be checked here: an output that is no state variable
+/// is no coordinate of the state, and re-reading it would need the machine detection ran on.
+fn remedy(hazard: &Hazard, clock_pins: &[Symbol]) -> Option<Constraint> {
     debug_assert!(
         hazard.state.is_subset_of(hazard.pre_state()),
         "a hazard's prevector must end at the state it was probed from",
     );
-    // The declared clocks decide a separation's kind and nothing else.
-    let clock_pins = &m.cell.clock_pins;
     let SeparationRole { kind, pin } = match &hazard.cause {
         // A separation states that two edges stay apart, and one edge has nothing to be separated from.
         Cause::Toggle { .. } => return None,
@@ -200,16 +199,9 @@ fn remedy<B: Brand, C: ManagerCell>(
             pin: pin.clone(),
         },
     };
-    let condition = match &kind {
-        ConstraintKind::SetupHold { clock: other } | ConstraintKind::NonSeq { other } => {
-            m.condition(deltas, &hazard.state, &[&other.pin, &pin.pin])
-        }
-        ConstraintKind::MinPulseWidth => m.condition(deltas, &hazard.state, &[&pin.pin]),
-    };
     Some(Constraint {
         kind,
         pin,
-        condition,
         prevector: hazard.prevector.clone(),
         levels: hazard.levels.clone(),
         nodes: hazard.node_levels(),

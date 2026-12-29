@@ -365,8 +365,9 @@ A hidden arc's condition names the inputs the toggle leaves alone, and a constra
 not switch; a leakage state's names every input. Each then names the outputs those inputs **leave
 unsettled**, at the level they hold. Which those are is what a seed of the exploration answers: settle
 from the named inputs with every other column absent, and an output that comes out defined is one the
-inputs decide on their own. The settle runs through the cell's own state, so a flop whose cleared master
-decides its slave has that output settled by the clear.
+inputs decide on their own. The settle runs until nothing more propagates, so a flop whose cleared master
+decides its slave has that output settled by the clear. It depends on the named inputs alone, so it runs
+once per distinct row of them, whatever number of records name it.
 
 Because `-type` is part of the grouping, a transition that classifies **`edge` from one machine start
 state and `combinational` from another** falls in two groups and emits **both** blocks unconditionally.

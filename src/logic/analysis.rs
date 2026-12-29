@@ -33,6 +33,7 @@ use crate::logic::confluence;
 use crate::logic::constraint::{self, Constraint};
 use crate::logic::hazard::Hazard;
 use crate::logic::leakage::{self, LeakageState};
+use crate::logic::settled::SettledOutputs;
 use crate::logic::{machine, resolve, width};
 use crate::model::{AnalysedCell, ConstraintPins};
 
@@ -50,6 +51,8 @@ pub struct Derivations {
     pub(crate) constraints: Vec<Constraint>,
     pub(crate) hazards: Vec<Hazard>,
     pub(crate) leakage: Vec<LeakageState>,
+    /// What the inputs each of these records holds settle on their own.
+    pub(crate) settled: SettledOutputs,
     pub(crate) edge: crate::logic::edge::EdgeArcs,
     /// The exploration this pass performed, handed back so a second view of the same cell projects it
     /// onto its own coordinates instead of repeating it. `None` when the pass reused an exploration.
@@ -243,47 +246,6 @@ impl<'c, B: Brand, C: ManagerCell> Machine<'c, B, C> {
         .stepped()
     }
 
-    /// The condition a block stated at `node` is conditioned on, `switching` being the input pins the block
-    /// toggles: the other inputs at the level they hold, and each output they leave unsettled at the level
-    /// it holds. `deltas` is [`Self::coordinate_deltas`], which every caller already steps with.
-    ///
-    /// Which outputs the inputs settle is what a seed of the exploration answers: settle from those
-    /// inputs with every other column absent, and a column that comes out defined is one the inputs decide
-    /// on their own. Settling is what carries an input through the cell's own state — a cleared master
-    /// decides the slave it feeds — and a switching pin is absent like the rest, since the condition does
-    /// not name it.
-    ///
-    /// Starting from absent columns, a step only ever defines more of them and never moves one already
-    /// defined, so the settle always arrives, and `node` being stable under the same inputs, whatever it
-    /// defines is the level `node` holds there. An output left out is therefore one the named inputs
-    /// already state.
-    pub(crate) fn condition(
-        &self,
-        deltas: &[machine::Delta<B, C>],
-        node: &Minterm<Symbol>,
-        switching: &[&Symbol],
-    ) -> Minterm<Symbol> {
-        let held: Vec<&Symbol> = self
-            .cell
-            .inputs
-            .iter()
-            .filter(|i| !switching.contains(i))
-            .collect();
-        let forced = machine::settle(deltas, &node.project_to(&held).project_to(node.vars()))
-            .expect("a settle from absent columns only defines more of them, so it cannot cycle");
-        debug_assert!(
-            node.is_subset_of(&forced),
-            "what the inputs settle is what the state holds"
-        );
-        let unsettled = self
-            .cell
-            .outputs
-            .iter()
-            .map(|o| &o.name)
-            .filter(|o| self.output_value(o, &forced).is_none());
-        node.project_to(held.iter().copied().chain(unsettled))
-    }
-
     /// The value of `name` at a node, or `None` when the node does not define it. Every output is a
     /// coordinate of the machine — a state variable or a combinational survivor — so the value is that
     /// node column, absent where the node leaves it undetermined. The `Option` is what the traversal
@@ -346,7 +308,7 @@ pub fn analyse_machine<B: Brand, C: ManagerCell + Send + Sync>(
     let constraints = match &cell.constraint_arcs_declared {
         // Nothing is wanted of any pin, so generation does not run and the constraint set is empty.
         ConstraintPins::Off => Vec::new(),
-        selection => constraint::constrain(&m, &hazards)
+        selection => constraint::constrain(&hazards, &m.cell.clock_pins)
             .into_iter()
             .filter(|c| c.selected_by(selection))
             .collect(),
@@ -362,12 +324,21 @@ pub fn analyse_machine<B: Brand, C: ManagerCell + Send + Sync>(
         crate::logic::edge::EdgeArcs::default()
     };
     let leakage = leakage::derive(&m);
+    // Every input row a condition names, each settled once however many records name it.
+    let held = leakage
+        .iter()
+        .map(|l| l.inputs.clone())
+        .chain(hidden_arcs.iter().map(|h| h.held_inputs(&cell.inputs)))
+        .chain(constraints.iter().map(|c| c.held_inputs(&cell.inputs)))
+        .collect();
+    let settled = SettledOutputs::of(&m, held);
     Ok(Derivations {
         arcs,
         hidden_arcs,
         constraints,
         hazards,
         leakage,
+        settled,
         edge,
         // Handed back only by the view that performed the exploration: the derivations above are the
         // whole of what a reusing view owes its caller.

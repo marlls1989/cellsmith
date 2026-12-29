@@ -218,7 +218,7 @@ pub fn cell_arcs(cell: &AnalysedCell, opts: ArcsTclOptions) -> CellArcs {
                 // toggles from a single context, or which renders no `-when`, is fully characterised by
                 // its general block.
                 for (i, h) in cell.hidden_arcs.iter().enumerate() {
-                    let when = condition(&h.condition);
+                    let when = hidden_when(cell, h);
                     let redundant = general_hidden
                         .get(&i)
                         .is_some_and(|&cases| cases == 1 || when.is_none());
@@ -265,8 +265,8 @@ pub fn cell_arcs(cell: &AnalysedCell, opts: ArcsTclOptions) -> CellArcs {
     if cell.when.contains(ArcClass::Constraint) {
         for (i, c) in cell.constraints.iter().enumerate() {
             // One condition per constraint, its members switching the same pins at the same observation
-            // (see [`Constraint::condition`]), so testing it once answers for the whole fan-out.
-            let when = condition(&c.condition);
+            // (see [`constraint_when`]), so testing it once answers for the whole fan-out.
+            let when = constraint_when(cell, c);
             let redundant = general_constraints
                 .get(&i)
                 .is_some_and(|&cases| cases == 1 || when.is_none());
@@ -467,7 +467,7 @@ impl TransitionIdentity {
 }
 
 /// A hidden arc's identity: the toggled [`PinEdge`]. That pin with its edge IS the event; the other
-/// inputs' held levels and the held outputs are its condition and ride in [`HiddenArc::condition`], so they
+/// inputs' held levels and the held outputs are its condition and ride in [`hidden_when`], so they
 /// are absent here for the same reason as in [`TransitionEvent`]. A hidden arc is one kind of block, so
 /// nothing here classifies — a toggle no output follows structurally holds no related pin either.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -638,7 +638,7 @@ fn switching_pins(c: &Constraint) -> RacingPins {
 /// carries the switching pins as `R`/`F`, the other inputs at their held value, and the outputs as `X`.
 /// A general block stands for the constraint however it was reached and generalises solely by carrying
 /// no condition; a conditioned one names the input context this observation was made in
-/// ([`Constraint::condition`]).
+/// ([`constraint_when`]).
 fn constraint_blocks(
     cell: &AnalysedCell,
     group: &Group,
@@ -826,8 +826,8 @@ fn leakage_blocks(cell: &AnalysedCell, l: &LeakageState, groups: &[Group]) -> Ve
     // Both forms rest under the same condition, so it is stated once and each form carries it where it
     // puts it. It is the whole of what the bare form states, so it is always written: a cell with no
     // input and no output fixes no literal, and the block then rests under the tautology `1`.
-    let when = condition(&l.condition)
-        .unwrap_or_else(|| crate::logic::condition(&l.condition).as_syntax());
+    let when = held_condition(cell, &l.inputs, &l.state)
+        .unwrap_or_else(|| crate::logic::product(&[]).as_syntax());
     if l.input_forced() {
         return vec![Block::LeakageResting(Resting {
             when,
@@ -1240,6 +1240,27 @@ fn condition(row: &Minterm<Symbol>) -> Option<Condition> {
 /// other input is fixed (the arc is unconditional).
 fn when(end: &Minterm<Symbol>, exclude: &str) -> Option<Condition> {
     condition(&end.project_to(end.vars().iter().filter(|var| *var != exclude)))
+}
+
+/// The condition a block stated at `state` is conditioned on: the inputs it holds, and the outputs those
+/// leave unsettled, each at the level the state holds.
+fn held_condition(
+    cell: &AnalysedCell,
+    held: &Minterm<Symbol>,
+    state: &Minterm<Symbol>,
+) -> Option<Condition> {
+    condition(&state.project_to(held.vars().iter().chain(cell.settled.unsettled_by(held))))
+}
+
+/// A hidden arc's `-when` condition, at the state it toggles from.
+fn hidden_when(cell: &AnalysedCell, h: &HiddenArc) -> Option<Condition> {
+    held_condition(cell, &h.held_inputs(&cell.inputs), &h.start)
+}
+
+/// The `-when` condition every block of one constraint carries, at the state it was observed at. One
+/// condition per constraint, its members switching the same pins.
+fn constraint_when(cell: &AnalysedCell, c: &Constraint) -> Option<Condition> {
+    held_condition(cell, &c.held_inputs(&cell.inputs), &c.state)
 }
 
 #[cfg(test)]
@@ -1687,7 +1708,7 @@ Y = "A*B"
                 .hidden_arcs
                 .iter()
                 .enumerate()
-                .filter(|(i, h)| !redundant(&general_hidden, *i, condition(&h.condition).is_none()))
+                .filter(|(i, h)| !redundant(&general_hidden, *i, hidden_when(cell, h).is_none()))
                 .count(),
         }
     }
@@ -1817,7 +1838,7 @@ Q = "E*D + !E*Q"
         let mut contexts: HashMap<HiddenIdentity, usize> = HashMap::new();
         for h in cell.hidden_arcs.iter().filter(|h| h.pin.pin == "D") {
             assert!(
-                condition(&h.condition).is_some(),
+                hidden_when(&cell, h).is_some(),
                 "premise: every D hidden arc renders a condition"
             );
             *contexts.entry(HiddenIdentity::of(h)).or_default() += 1;
@@ -4806,6 +4827,42 @@ Y = "C"
                 HashSet::from(
                     ["B * C * Q", "B * C' * Q", "B' * C * Q'", "B' * C' * Q'"].map(str::to_string)
                 ),
+                "A {edge}:\n{tcl}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_hidden_condition_names_an_output_its_inputs_reach_only_through_open_state() {
+        // Two C-elements, one of A and C and one of !A and C, ORed into Q. Under C, A high sets the first
+        // and A low sets the second, so Q holds 1 across the toggle. C leaves both of them open, and Q
+        // reads them, so C does not settle Q and the condition names it.
+        let tcl = emit(
+            &analyse(
+                r#"
+[[cell]]
+name = "EITHER"
+inputs = ["A", "C"]
+when = "hidden"
+[cell.internal]
+M1 = "A*C + M1*(A+C)"
+M2 = "!A*C + M2*(!A+C)"
+[cell.outputs]
+Q = "M1 + M2"
+"#,
+            ),
+            NO_LEAKAGE,
+        );
+        eprintln!("{tcl}");
+        for edge in ["R", "F"] {
+            let on_a: HashSet<String> = conditions(&tcl, "define_arc", |b| {
+                b.contains("-type hidden") && b.contains(&format!("-vector {{{edge} "))
+            })
+            .into_iter()
+            .collect();
+            assert_eq!(
+                on_a,
+                HashSet::from(["C * Q", "C' * Q'"].map(str::to_string)),
                 "A {edge}:\n{tcl}"
             );
         }
