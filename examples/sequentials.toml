@@ -302,8 +302,9 @@ Q = "CLKB*M + !CLKB*Q"
 
 # The same two-clock pair over two drive strengths, each holding its master on a differently-spelled
 # netlist node. Two clocks keep the master a state node of its own, so `sela0` is what the Verilog and
-# Liberty artifacts carry while `[cell.nodes]` hands Liberate the netlist's spelling. The arcs fan out
-# per drive strength: a block addresses its exposed column by one name, and these two disagree on it.
+# Liberty artifacts carry while `[cell.nodes]` hands Liberate the netlist's spelling. A block addresses an
+# internal node by one name, and these two disagree on it, so the blocks listing it come out once per drive
+# strength and the rest name both.
 [[cell]]
 name = ["MCDFFX1", "MCDFFX4"]
 inputs = ["CLKA", "CLKB", "D"]

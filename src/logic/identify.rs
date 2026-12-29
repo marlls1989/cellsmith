@@ -15,7 +15,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use espresso_logic::bdd::{BddBuilder, Brand, ManagerCell};
+use espresso_logic::bdd::{Bdd, BddBuilder, Brand, ManagerCell};
 use espresso_logic::{Minterm, Symbol};
 use rayon::prelude::*;
 
@@ -105,17 +105,27 @@ fn identifying<B: Brand, C: ManagerCell>(
             Minterm::labeled(&unnamed).expect("two rows disagree on an output once")
         })
     });
-    let tells_apart = regions::minimise_bdd(&!&points_bdd(builder, left_alike));
-    let smallest = tells_apart
+    let tells_apart = !&points_bdd(builder, left_alike);
+    let smallest = smallest_set(&tells_apart, outputs);
+    smallest.into_iter().map(|i| outputs[i].clone()).collect()
+}
+
+/// The smallest set `sets` holds, as indices into `members`. `sets` is a function over `members`, true at
+/// each set that serves, a member being true where the set takes it. Any set of that size serves; taking
+/// the first in the order of `members` makes every run choose the same.
+pub(crate) fn smallest_set<B: Brand, C: ManagerCell>(
+    sets: &Bdd<B, C>,
+    members: &[Symbol],
+) -> Vec<usize> {
+    regions::minimise_bdd(sets)
         .cubes()
         .map(|cube| -> Vec<usize> {
-            (0..outputs.len())
-                .filter(|&i| cube.inputs().value_of(&outputs[i]) == Some(true))
+            (0..members.len())
+                .filter(|&i| cube.inputs().value_of(&members[i]) == Some(true))
                 .collect()
         })
         .min_by(|a, b| a.len().cmp(&b.len()).then_with(|| a.cmp(b)))
-        .expect("states that differ are told apart by naming every output");
-    smallest.into_iter().map(|i| outputs[i].clone()).collect()
+        .expect("taking every member serves")
 }
 
 #[cfg(test)]

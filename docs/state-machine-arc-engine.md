@@ -313,8 +313,7 @@ Arc emission re-walks the discovery order only and emits arcs:
 - **Prevector.** The arc's prevector is the BFS path from a start state to the source state, each state
   projected onto the inputs. It is reconstructed by walking predecessors back to a start, reversing, and
   projecting each step onto the input names. The path reaches the measured start state in cellsmith's own
-  model; the start condition reaches Liberate through `-ic`, which names the level of every `-pinlist`
-  entry — including any node listed in `expose`, such as a flop's master.
+  model; what a block states of that start is described under "The start condition" below.
 
 Every context a firing can happen in yields its own arc: an arc's identity here is its output, its
 related pin, the direction, and the **full machine start state**, so two firings that agree on the
@@ -345,8 +344,9 @@ constraint types — and each writes its own `-type` word. Picking the variant i
 measured transition's kind is decided in one place, `TransitionIdentity::of`, and the identity it
 returns — the transition together with that kind — is what the general pass groups the arc under. The
 exploration's rest states come out as `define_leakage` blocks, one per state the cell can sit and leak
-in, and the two forms that command takes are the remaining two variants: the columns holding every pin
-and exposed node at the level the rest state carries, and the condition the inputs alone settle it at.
+in, and the two forms that command takes are the remaining two variants: the condition alone, where the
+pins are all there is to set, and the columns holding the pins and the exposed nodes that hold the state,
+where there are such nodes.
 
 Each arc class is emitted in two passes. The **general pass** always runs. It groups the class's derived
 arcs by **transition** — the output pin and the edge it makes, the related pin and the edge IT makes —
@@ -354,8 +354,8 @@ together with the `-type` the arc classifies as, and emits **one representative*
 `-when` line. The block so emitted generalises over what the group's members differ in: the side inputs'
 held levels, the held outputs, and the internal state the firing was measured from. The representative is
 a member with the **strictly shortest prevector** — where several tie at the minimum, any one of them is
-an equally valid representative of the group at this grain — and it renders its own concrete `-ic` and
-`-vector`, those of one real firing rather than a synthesised context.
+an equally valid representative of the group at this grain — and it renders its own concrete `-vector`,
+and `-ic` where it needs one, those of one real firing rather than a synthesised context.
 
 Selecting the class (`--when`, or the per-cell `when` key) adds a **conditioned pass** on top: every
 derived arc of that class comes back as its own block carrying its own condition, so a firing can appear
@@ -377,6 +377,40 @@ state and `combinational` from another** falls in two groups and emits **both** 
 That is the intended output: `-type` declares the arc's nature to Liberate and is decided per firing, so
 collapsing across it would drop one of the two kinds from the generated library.
 
+### The start condition
+
+The inputs a block holds drive the cell, and every node that follows from them settles on its own. Where
+every node does, the vector is the whole of the start condition. Where some node can rest at either level
+under those inputs, the block sets the state, and a `define_arc` does so in an `-ic` giving the start voltage
+of every column. The outputs settle nothing: the edge a measured output makes, and the level a hidden arc
+holds an output at, are what the block measures.
+
+A level set on a node reaches what the node drives and nothing that drives it. So the block lists the
+**fewest exposed nodes from which every other node it can list follows**, beside the inputs, the outputs and
+the nodes it probes. Where no exposed node settles an output, the output is itself the state and its own
+`-ic` entry sets it.
+
+- A C-element with nothing exposed holds `Q` where its inputs differ. Its arcs starting there carry an
+  `-ic` and no internal column.
+- One written `QN = !(A*B + IQ*(A+B))`, `IQ = !QN`, `Q = !QN` holds the value between `QN` and `IQ`, and `Q`
+  follows. With either exposed, that node is listed; with both, one of them is.
+- A flop with its master exposed lists the master where the master holds, and only `Q` holds at the other
+  level of its clock.
+
+Which node drives which is read from the functions as the spec writes them. The state-space minimisation
+keeps one coordinate of a loop and rewrites the rest as aliases of it, which can put an output upstream of
+the node that drives it.
+
+The functions of the signals, each held equal to its own signal, are one Boolean function, true at every
+point the cell can rest at. Setting a node puts its level in place of its function. With one variable per
+exposed node choosing between the two, quantifying the signals away leaves the function of the choices that
+settle the cell, and Espresso gives the smallest (`src/logic/start.rs`). A node that is neither a pin, nor
+exposed, nor probed has no column, so states differing only there are one state to the block and are
+reported as conflated.
+
+Aliases whose netlists spell an internal node differently share every block that does not list it, and
+take a block each where it is listed.
+
 ### The leakage blocks
 
 A `define_leakage` block measures the cell's **static leakage at one rest state** — a single settled
@@ -385,23 +419,18 @@ not the input assignment that reaches it: two rest states can share an input ass
 in what the cell holds internally — a bistable's whole point — so stating the input assignment alone
 would conflate them.
 
-A rest state the inputs alone drive the cell into is stated by its `-when`: the inputs held there, which
-settle every output, and the block is that one line. A rest state the cell reaches only
-through a sequence of input changes — one it must be walked into — states itself through the block's own
-columns instead. `-pinlist` names the inputs, then the cell's exposed internal nodes, then the outputs,
-and `-vector` holds every one of those columns at the level the rest state carries. A `-vector` column
-**forces** its node to the level it names, which is why every column here is a `0` or a `1`. A rest state
-is measured at steady state, so forcing each column to the level the state already rests at states that
-state rather than disturbing it.
+The `-when` sets the pins: the inputs held there, and the outputs that tell the state from the other rest
+states under those inputs. Where the pins are all there is to set, the block is that one line. A C-element
+leaks under `A * B` and `A' * B'`, and under `A * B' * Q` beside `A * B' * Q'`.
 
-The exposed columns are what tell apart two rest states sharing an input assignment: an internal node
-has no pin, so a `-when` cannot name it, and Liberate takes a node declared in the `-pinlist` like any
-other, so its `-vector` column is what states it. Two rest states differing only in a node the cell does
-not expose render one block between them, conflated and reported as above.
-
-The BFS walk that reaches a rest state is internal to the model: `LeakageState` identifies the state by
-it, and it is what distinguishes a rest state the inputs drive the cell into from one the cell is
-walked into.
+Where the state rests on an exposed internal node (see "The start condition"), the node has no pin for a
+`-when` to name. Liberate takes a node declared in the `-pinlist` like any other, so the block sets it
+through its own columns: `-pinlist` names the inputs, then the exposed nodes to set, then the outputs, and
+`-vector` holds every one of those columns at the level the rest state carries. A `-vector` column
+**forces** its node to the level it names, which is why every column here is a `0` or a `1`. A rest state is
+measured at steady state, so forcing each column to the level the state already rests at states that state
+rather than disturbing it. Two rest states differing only in a node the cell does not expose render one
+block between them, conflated and reported as above.
 
 ### The shared machine pass
 

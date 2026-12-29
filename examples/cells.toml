@@ -82,8 +82,8 @@ clock = ["CLKA", "CLKB"]
 expose = ["sela1", "sela2", "enA", "selb1", "selb2", "enB"]
                                # the three latch levels of both synchronisers. Each holds its own value,
                                #   so each is a coordinate the reduction keeps either way; exposing them
-                               #   names them in the arcs, where a column and an -ic entry state which
-                               #   stage of a chain a measurement starts from.
+                               #   lets a block set the ones that hold where it starts, through a column
+                               #   and an -ic entry of their own.
 
 [cell.internal]
 # selection interlock
@@ -105,10 +105,10 @@ name = "C2GATE"               # gate-level C-element: two reducible internals, o
 inputs = ["A", "B"]
 expose = ["QN"]                # IQ carries the same function as the output pin Q, so it retires into it
                                #   before anything else runs. QN is held back from that reduction while
-                               #   the arcs are derived: it takes a -pinlist column of its own, the arcs
-                               #   state the voltage it starts at (-ic) and the edge it makes, and the
-                               #   Liberty, Verilog and cells.tcl artifacts are those of the cell
-                               #   reduced the whole way, where the single coordinate Q carries the bit.
+                               #   the arcs are derived. It drives Q, so the blocks starting where the cell
+                               #   holds set QN and Q follows. The Liberty, Verilog and cells.tcl
+                               #   artifacts are those of the cell reduced the whole way, where the single
+                               #   coordinate Q carries the bit.
 [cell.internal]
 IQ = "!QN"
 QN = "!(A*B + IQ*(A+B))"

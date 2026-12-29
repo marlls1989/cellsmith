@@ -62,9 +62,8 @@ impl RacingPins {
 pub struct Column {
     pub(crate) name: Symbol,
     /// The voltage the column starts at, as the cell's `logic_low`/`logic_high` expression for that
-    /// level. `None` where the block states no start condition at all: a cell that holds no state has
-    /// none to state, and then no column of it carries one — the `-ic` line is the whole list or
-    /// nothing.
+    /// level. `None` where the block's inputs settle the state it starts from, and then no column of
+    /// it carries one — the `-ic` line is the whole list or nothing.
     pub(crate) ic: Option<IcColumn>,
     pub(crate) value: VectorValue,
 }
@@ -139,9 +138,9 @@ pub struct Held {
     pub(crate) names: Vec<Symbol>,
 }
 
-/// What a `define_leakage` states as a bare condition: the inputs drive the cell into the state on their
-/// own, so naming them states it and the block carries no column. Carrying none, it is divided by no
-/// alias group either — the one block names every alias of the cell.
+/// What a `define_leakage` states as a bare condition: the pins are all there is to set, so naming them
+/// states the rest state and the block carries no column. Carrying none, it is divided by no alias group
+/// either — the one block names every alias of the cell.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Resting {
     pub(crate) when: Condition,
@@ -174,7 +173,7 @@ pub enum Block {
     MinPulseWidth(Pulse),
     /// A rest state stated through the block's own columns.
     LeakageHeld(Held),
-    /// A rest state the inputs alone drive the cell into, stated as the bare condition.
+    /// A rest state stated as the bare condition, which sets its pins.
     LeakageResting(Resting),
 }
 
@@ -291,8 +290,8 @@ fn write_type(f: &mut fmt::Formatter<'_>, kind: &str) -> fmt::Result {
 /// each other.
 ///
 /// The `-ic` line is the whole list or nothing at all, which is what the columns' own `Option` states: a
-/// state-holding cell starts every column of the block somewhere and says so, and a cell holding no
-/// state has no start condition to state.
+/// block whose inputs do not settle its start state starts every column somewhere and says so, and one
+/// whose inputs do has nothing to add.
 fn write_columns(f: &mut fmt::Formatter<'_>, columns: &[Column]) -> fmt::Result {
     writeln!(
         f,
@@ -544,8 +543,8 @@ pub(crate) mod tests {
 
     #[test]
     fn a_hidden_block_names_the_toggled_pin_and_no_related_pin() {
-        // A cell that holds no state has no start condition to state, so no column carries one and the
-        // whole `-ic` line is absent.
+        // The inputs settle the state this toggle starts from, so no column carries a start voltage and
+        // the whole `-ic` line is absent.
         let block = Block::Hidden(Toggle {
             columns: vec![
                 column("A", None, VectorValue::Rise),

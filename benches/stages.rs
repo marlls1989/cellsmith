@@ -118,6 +118,7 @@ fn bench_machine_stages(c: &mut Criterion) {
             analyse_machine(
                 &ac,
                 &bdds,
+                &bdds,
                 true,
                 cellsmith::logic::analysis::Exploration::Fresh(&budget),
             )
