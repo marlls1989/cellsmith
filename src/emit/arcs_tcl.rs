@@ -1,7 +1,7 @@
 //! Emit Cadence Liberate `define_arc` and `define_leakage` blocks for a cell.
 //!
 //! A block states its start condition and its stimulus, and nothing about how the cell was walked
-//! there: `-type` leads, then the pins in declaration order.
+//! there: `-type` leads, then the pins.
 //!
 //! What the emitter produces is [`Block`] VALUES, one per emitted command, in the order the cell states
 //! them; the deck's characters are written at the sink, where each block displays itself. The nine
@@ -214,7 +214,7 @@ pub fn cell_arcs(cell: &AnalysedCell, opts: ArcsTclOptions) -> CellArcs {
             }
             if cell.when.contains(ArcClass::Hidden) {
                 // The same rule as the transition pass, over the hidden class's own condition (which
-                // names the held outputs the other inputs leave unsettled): a representative whose pin
+                // names the outputs that identify the state beside the other inputs): a representative whose pin
                 // toggles from a single context, or which renders no `-when`, is fully characterised by
                 // its general block.
                 for (i, h) in cell.hidden_arcs.iter().enumerate() {
@@ -1150,7 +1150,7 @@ fn leakage_columns(cell: &AnalysedCell, group: &Group, l: &LeakageState) -> Vec<
     )
 }
 
-/// The cell's pins: inputs then outputs, in declaration order. This is what `define_cell` declares the
+/// The cell's pins: inputs then outputs. This is what `define_cell` declares the
 /// cell by, so it names PINS only — an exposed internal node has no pin and never appears here.
 pub(crate) fn pinlist(cell: &AnalysedCell) -> Vec<Symbol> {
     let mut pins = cell.inputs.clone();
@@ -1242,14 +1242,14 @@ fn when(end: &Minterm<Symbol>, exclude: &str) -> Option<Condition> {
     condition(&end.project_to(end.vars().iter().filter(|var| *var != exclude)))
 }
 
-/// The condition a block stated at `state` is conditioned on: the inputs it holds, and the outputs those
-/// leave unsettled, each at the level the state holds.
+/// The condition a block stated at `state` is conditioned on: the inputs it holds, and the outputs that
+/// identify the state beside them, each at the level the state holds.
 fn held_condition(
     cell: &AnalysedCell,
     held: &Minterm<Symbol>,
     state: &Minterm<Symbol>,
 ) -> Option<Condition> {
-    condition(&state.project_to(held.vars().iter().chain(cell.settled.unsettled_by(held))))
+    condition(&state.project_to(held.vars().iter().chain(cell.identifying.beside(held))))
 }
 
 /// A hidden arc's `-when` condition, at the state it toggles from.
@@ -3750,7 +3750,7 @@ Y = "E"
     fn a_conditioned_constraint_names_the_held_outputs() {
         // A constraint `-vector` marks every output `X`, so nothing it states tells two stored-value
         // contexts of one input assignment apart. The `-when` is what names the context: the inputs the
-        // block does not switch, at the level they hold, and every output they leave unsettled.
+        // block does not switch, at the level they hold, and the outputs that identify the state beside them.
         let cell = analyse(&tcasc("when = \"constraint\"\n"));
         let tcl = emit(&cell, NO_LEAKAGE);
         eprintln!("{tcl}");
@@ -4740,7 +4740,7 @@ Y = "A*B"
     }
 
     #[test]
-    fn a_leakage_condition_names_an_output_only_where_the_inputs_leave_it_unsettled() {
+    fn a_leakage_condition_names_an_output_only_where_the_cell_rests_at_both_its_levels() {
         // Per output: Y is a function of the inputs and is never named, while Q is named at A≠B, where
         // the C-element holds, and not where the inputs force it.
         assert_eq!(
@@ -4785,22 +4785,83 @@ Q = "CLK*M + !CLK*Q"
     }
 
     #[test]
-    fn a_level_only_history_explains_stays_in_the_condition() {
-        // Q sets under A and never clears, so Q=1 is the one level it is ever observed at under A=0. The
-        // input does not settle it there — the walk through A=1 does — so the condition names it.
+    fn a_level_every_rest_state_of_the_inputs_shares_is_not_named() {
+        // Q sets under A and never clears, so Q=1 is the one level the cell rests at under A=0 and the
+        // input already identifies the state.
         assert_eq!(
             leakage_conditions(
                 "[[cell]]\nname = \"SET\"\ninputs = [\"A\"]\n[cell.outputs]\nQ = \"A + Q\"\n"
             ),
-            ["A", "A' * Q"],
+            ["A", "A'"],
+        );
+    }
+
+    #[test]
+    fn a_condition_names_one_of_two_outputs_that_follow_each_other() {
+        // Q and QN hold opposite levels in every rest state, so either tells the two held states apart and
+        // a condition naming either is right, as long as it leaves the other out.
+        let found = leakage_conditions(
+            r#"
+[[cell]]
+name = "C2QN"
+inputs = ["A", "B"]
+[cell.outputs]
+Q = "A*B + Q*(A+B)"
+QN = "!Q"
+"#,
+        );
+        let naming = |output: &str| {
+            [
+                "A * B".to_string(),
+                format!("A * B' * {output}"),
+                format!("A * B' * {output}'"),
+                format!("A' * B * {output}"),
+                format!("A' * B * {output}'"),
+                "A' * B'".to_string(),
+            ]
+        };
+        assert!(
+            found == naming("Q") || found == naming("QN"),
+            "one of Q and QN identifies each held state: {found:?}"
+        );
+    }
+
+    #[test]
+    fn a_condition_names_every_output_that_holds_a_level_of_its_own() {
+        // Two latches on one enable, each with its own data: E high settles both, and E low leaves four
+        // rest states per data row, which take both outputs to tell apart.
+        let mut expected = Vec::new();
+        for d in ["D", "D'"] {
+            for g in ["G", "G'"] {
+                expected.push(format!("{d} * E * {g}"));
+                for p in ["P", "P'"] {
+                    for q in ["Q", "Q'"] {
+                        expected.push(format!("{d} * E' * {g} * {p} * {q}"));
+                    }
+                }
+            }
+        }
+        expected.sort();
+        assert_eq!(
+            leakage_conditions(
+                r#"
+[[cell]]
+name = "LAT2"
+inputs = ["E", "D", "G"]
+[cell.outputs]
+P = "E*D + !E*P"
+Q = "E*G + !E*Q"
+"#
+            ),
+            expected,
         );
     }
 
     #[test]
     fn a_hidden_condition_is_read_without_the_pin_it_toggles() {
-        // The condition stands on the inputs it names, and the toggled pin is not one of them. B and C
-        // leave the C-element unsettled whichever way A moves, so Q is named on both edges of A, the fall
-        // out of A=B=1 included; C alone settles Y, which is not named.
+        // The condition stands on the inputs it names, and the toggled pin is not one of them. Whatever B
+        // and C are, the C-element rests at both levels of Q as A varies, so Q is named on both edges of
+        // A, the fall out of A=B=1 included; Y follows C, and is not named.
         let tcl = emit(
             &analyse(
                 r#"
@@ -4833,10 +4894,10 @@ Y = "C"
     }
 
     #[test]
-    fn a_hidden_condition_names_an_output_its_inputs_reach_only_through_open_state() {
+    fn a_hidden_condition_is_read_over_both_levels_of_the_pin_it_toggles() {
         // Two C-elements, one of A and C and one of !A and C, ORed into Q. Under C, A high sets the first
-        // and A low sets the second, so Q holds 1 across the toggle. C leaves both of them open, and Q
-        // reads them, so C does not settle Q and the condition names it.
+        // and A low sets the second, so Q rests at 1 whichever level A is at and C identifies the state.
+        // With C low, Q rests at 1 only while A holds the level that set it, and the condition names it.
         let tcl = emit(
             &analyse(
                 r#"
@@ -4862,7 +4923,7 @@ Q = "M1 + M2"
             .collect();
             assert_eq!(
                 on_a,
-                HashSet::from(["C * Q", "C' * Q'"].map(str::to_string)),
+                HashSet::from(["C", "C' * Q'"].map(str::to_string)),
                 "A {edge}:\n{tcl}"
             );
         }
@@ -5267,7 +5328,7 @@ M = "!CLK*D + CLK*M"
             "the exposed master opens on CLK's fall (an edge arc): {:?}",
             cell.edge.labels
         );
-        // Vector order is {CLK D M Q} (inputs then outputs, declaration order): CLK's own field is the
+        // Vector order is {CLK D M Q} (inputs then outputs): CLK's own field is the
         // arc's edge on the related clock.
         let clk_field = |frag: &str| -> Option<String> {
             frag.lines()

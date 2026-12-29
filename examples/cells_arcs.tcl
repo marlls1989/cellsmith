@@ -951,13 +951,13 @@ define_leakage -when "R' * S" {SR}
 define_leakage \
 	-pinlist {S R Q Qn} \
 	-vector {0 0 0 1} \
-	-when "Q' * Qn * R' * S'" \
+	-when "Q' * R' * S'" \
 	{SR}
 
 define_leakage \
 	-pinlist {S R Q Qn} \
 	-vector {0 0 1 0} \
-	-when "Q * Qn' * R' * S'" \
+	-when "Q * R' * S'" \
 	{SR}
 
 define_arc \
@@ -1055,13 +1055,13 @@ define_leakage -when "A * B'" {MUT}
 define_leakage \
 	-pinlist {A B Qa Qb} \
 	-vector {1 1 0 1} \
-	-when "A * B * Qa' * Qb" \
+	-when "A * B * Qa'" \
 	{MUT}
 
 define_leakage \
 	-pinlist {A B Qa Qb} \
 	-vector {1 1 1 0} \
-	-when "A * B * Qa * Qb'" \
+	-when "A * B * Qa" \
 	{MUT}
 
 define_arc \

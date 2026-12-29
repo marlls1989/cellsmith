@@ -4,7 +4,7 @@
 //!
 //! The UDP for output `x` takes the pin's own state as the `reg`/current-state column and every other
 //! signal (primary inputs + other outputs) as an input column, so a self-holding cell keeps its
-//! hysteresis as `-` (no-change) rows. Pins are emitted in declaration order.
+//! hysteresis as `-` (no-change) rows.
 //!
 //! A signal recognised as an edge-triggered register (`crate::logic::edge`) emits an
 //! **edge-sensitive** UDP instead: the level-latch rows are replaced by clock-edge (`(01)`/`(10)`)

@@ -1487,7 +1487,7 @@ fn phase_class(vals: &[bool]) -> Option<Phase> {
 /// The BDD of a set of sampled points, each point an ON-set cube of one cover that
 /// [`BddBuilder::build_cover`] then builds in a single call: a point fixing no variable is the
 /// constant `true`, and no points at all is `false` — a region nothing witnessed is empty.
-fn points_bdd<B: Brand, C: ManagerCell>(
+pub(crate) fn points_bdd<B: Brand, C: ManagerCell>(
     builder: &BddBuilder<B, C>,
     points: impl IntoIterator<Item = Minterm<Symbol>>,
 ) -> Bdd<B, C> {

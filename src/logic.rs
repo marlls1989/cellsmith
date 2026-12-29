@@ -6,12 +6,12 @@ pub mod confluence;
 pub(crate) mod constraint;
 pub(crate) mod edge;
 pub mod hazard;
+pub(crate) mod identify;
 pub mod leakage;
 pub mod machine;
 pub mod minimise;
 pub mod regions;
 pub(crate) mod resolve;
-pub(crate) mod settled;
 pub mod width;
 
 use espresso_logic::{BoolExpr, Minterm, Symbol};

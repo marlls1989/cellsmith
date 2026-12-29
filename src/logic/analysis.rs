@@ -32,8 +32,8 @@ use crate::logic::arcs::{self, Arc, DerivedArcs, HiddenArc};
 use crate::logic::confluence;
 use crate::logic::constraint::{self, Constraint};
 use crate::logic::hazard::Hazard;
+use crate::logic::identify::IdentifyingOutputs;
 use crate::logic::leakage::{self, LeakageState};
-use crate::logic::settled::SettledOutputs;
 use crate::logic::{machine, resolve, width};
 use crate::model::{AnalysedCell, ConstraintPins};
 
@@ -51,8 +51,8 @@ pub struct Derivations {
     pub(crate) constraints: Vec<Constraint>,
     pub(crate) hazards: Vec<Hazard>,
     pub(crate) leakage: Vec<LeakageState>,
-    /// What the inputs each of these records holds settle on their own.
-    pub(crate) settled: SettledOutputs,
+    /// The outputs that identify each of these records' states beside the inputs it holds.
+    pub(crate) identifying: IdentifyingOutputs,
     pub(crate) edge: crate::logic::edge::EdgeArcs,
     /// The exploration this pass performed, handed back so a second view of the same cell projects it
     /// onto its own coordinates instead of repeating it. `None` when the pass reused an exploration.
@@ -324,21 +324,21 @@ pub fn analyse_machine<B: Brand, C: ManagerCell + Send + Sync>(
         crate::logic::edge::EdgeArcs::default()
     };
     let leakage = leakage::derive(&m);
-    // Every input row a condition names, each settled once however many records name it.
+    // Every input row a condition names, whichever records name it.
     let held = leakage
         .iter()
         .map(|l| l.inputs.clone())
         .chain(hidden_arcs.iter().map(|h| h.held_inputs(&cell.inputs)))
         .chain(constraints.iter().map(|c| c.held_inputs(&cell.inputs)))
         .collect();
-    let settled = SettledOutputs::of(&m, held);
+    let identifying = IdentifyingOutputs::of(&m, &leakage, &held);
     Ok(Derivations {
         arcs,
         hidden_arcs,
         constraints,
         hazards,
         leakage,
-        settled,
+        identifying,
         edge,
         // Handed back only by the view that performed the exploration: the derivations above are the
         // whole of what a reusing view owes its caller.

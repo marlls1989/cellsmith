@@ -80,7 +80,7 @@ pub fn cell_liberty(cell: &AnalysedCell) -> Vec<Group> {
 }
 
 /// Build the `cell` group: one input `pin` per primary input, then — for a sequential cell — the single
-/// joint `statetable`, its output pins (in declaration order), and its genuine-internal pins. Output
+/// joint `statetable`, its output pins, and its genuine-internal pins. Output
 /// pins are classified per output (see [`classify_output`]): a state variable, a state-dependent function,
 /// or a plain combinational `function` even alongside a statetable. A cell with no state model — purely
 /// combinational, or one the fold emptied — emits each output as a plain `function` pin and no internal

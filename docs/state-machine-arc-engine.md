@@ -362,12 +362,15 @@ derived arc of that class comes back as its own block carrying its own condition
 twice — once as its transition's general representative, once with its `-when` line.
 
 A hidden arc's condition names the inputs the toggle leaves alone, and a constraint's the inputs it does
-not switch; a leakage state's names every input. Each then names the outputs those inputs **leave
-unsettled**, at the level they hold. Which those are is what a seed of the exploration answers: settle
-from the named inputs with every other column absent, and an output that comes out defined is one the
-inputs decide on their own. The settle runs until nothing more propagates, so a flop whose cleared master
-decides its slave has that output settled by the clear. It depends on the named inputs alone, so it runs
-once per distinct row of them, whatever number of records name it.
+not switch; a leakage state's names every input. Each then names the **fewest outputs that identify the
+state** among the cell's rest states under those inputs, at the level they hold. An output every one of
+those states holds alike is not named, and of two outputs that follow each other one is enough.
+
+Two states are told apart by any output they hold at different levels, so a set of outputs fails exactly
+where it leaves out every output some pair disagrees on. Those failures are a cover with one cube per
+pair; its complement, minimised by Espresso, has one cube per set that no output can be dropped from, and
+the smallest is the one named (`src/logic/identify.rs`). Every state under the same inputs is named by the
+same outputs, so no combination of levels satisfies the conditions of two of them.
 
 Because `-type` is part of the grouping, a transition that classifies **`edge` from one machine start
 state and `combinational` from another** falls in two groups and emits **both** blocks unconditionally.
