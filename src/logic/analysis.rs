@@ -54,8 +54,8 @@ pub struct Derivations {
     pub(crate) leakage: Vec<LeakageState>,
     /// The outputs that identify each of these records' states beside the inputs it holds.
     pub(crate) identifying: IdentifyingOutputs,
-    /// Whether each record's vector identifies the state it starts from, and the exposed nodes that do
-    /// where it does not.
+    /// Whether the inputs of each record settle the state it starts from, and the exposed nodes set where
+    /// they do not.
     pub(crate) starts: Starts,
     pub(crate) edge: crate::logic::edge::EdgeArcs,
     /// The exploration this pass performed, handed back so a second view of the same cell projects it
@@ -277,11 +277,15 @@ impl<'c, B: Brand, C: ManagerCell> Machine<'c, B, C> {
 /// the budget's counters comes back as the error carrying that counter (see
 /// [`machine::ExplorationBudget`]): nothing was derived, and the caller reports it.
 ///
+/// `written` holds every signal's function as the spec writes it, before the minimisation: which node
+/// drives which is read there (see `logic::start`).
+///
 /// A [`Exploration::Reused`] view cannot itself be stopped — the exploration it reads already ran to
 /// completion in the view that performed it — so the error is reached only by a [`Exploration::Fresh`]
 /// view.
 pub fn analyse_machine<B: Brand, C: ManagerCell + Send + Sync>(
     cell: &AnalysedCell,
+    written: &BTreeMap<Symbol, Bdd<B, C>>,
     bdds: &BTreeMap<Symbol, Bdd<B, C>>,
     collapse: bool,
     exploration: Exploration<'_>,
@@ -336,14 +340,14 @@ pub fn analyse_machine<B: Brand, C: ManagerCell + Send + Sync>(
         .chain(constraints.iter().map(|c| c.held_inputs(&cell.inputs)))
         .collect();
     let identifying = IdentifyingOutputs::of(&m, &leakage, &held);
-    let rows = leakage
-        .iter()
-        .map(|l| StartRow::leakage(cell, l))
-        .chain(arcs.iter().map(|arc| StartRow::transition(cell, arc)))
-        .chain(hidden_arcs.iter().map(|h| StartRow::hidden(cell, h)))
+    let states = leakage.iter().map(|l| &l.state);
+    let states = states.chain(arcs.iter().map(|arc| &arc.start));
+    let rows = states
+        .chain(hidden_arcs.iter().map(|h| &h.start))
+        .map(|state| StartRow::of(cell, state))
         .chain(constraints.iter().map(|c| StartRow::constraint(cell, c)))
         .collect();
-    let starts = Starts::of(&m, &leakage, rows);
+    let starts = Starts::of(written, rows);
     Ok(Derivations {
         arcs,
         hidden_arcs,

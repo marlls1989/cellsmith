@@ -7,8 +7,8 @@
 //! them; the deck's characters are written at the sink, where each block displays itself. The nine
 //! `define_arc` variants ARE Liberate's `-type` taxonomy — the three measured transitions, the hidden
 //! arc and the five constraint types — and the two `define_leakage` variants are the two forms that
-//! command takes, the condition alone where the pins identify the rest state and the columns holding it
-//! where they do not. What the constructors here have in common they take from helpers naming no kind,
+//! command takes, the condition alone where the pins are all there is to set and the columns setting an
+//! internal node where one holds the state. What the constructors here have in common they take from helpers naming no kind,
 //! `ConstraintColumns` among them — the columns one constraint block carries, under the model's names
 //! and the netlist's alike, with the level `-ic` starts each probed victim node at.
 //!
@@ -28,10 +28,10 @@
 //! cheaper than a prevector.** A prevector is a simulation the characterisation run has to perform to
 //! arrive at the start state; `-ic` states that state outright.
 //!
-//! A block carries an `-ic` where the levels its `-vector` states leave the cell more than one state to
-//! rest in (`Start`), and it then gives each `-pinlist` entry the voltage it starts the measured vector
-//! at (see `start_voltage`). Where they leave one, the vector is the whole of the start condition. A
-//! purely combinational cell rests in one state under any inputs, so none of its blocks carries one.
+//! A block carries an `-ic` where the inputs it holds do not settle the state it starts from (`Start`),
+//! and it then gives each `-pinlist` entry the voltage it starts the measured vector at (see
+//! `start_voltage`). A purely combinational cell rests in one state under any inputs, so none of its blocks
+//! carries one.
 //!
 //! What `-ic` reaches is exactly the `-pinlist`, so the price is that an internal node the spec does not
 //! `expose` has no column and its level goes unstated. That is the trade taken, and it is reported
@@ -40,7 +40,7 @@
 //!
 //! A cell that exposes internal nodes (`expose = [...]`) is rendered from its ARC VIEW
 //! ([`crate::model::AnalysedCell::arc_view`]), the analysis that keeps those nodes as model coordinates.
-//! An exposed node is not a pin, so a block that needs it to tell its start state apart gives it a
+//! An exposed node is not a pin, so a block that sets the start state through it gives it a
 //! `-pinlist` column of its own (see `columns`) between the inputs and the outputs, which `-vector` and
 //! `-ic` line up with. On a block MEASURING A TRANSITION that column reads `X`: the vector is stimulus,
 //! and a node the cell drives cannot be forced without overriding the behaviour being measured — `-ic`
@@ -524,7 +524,7 @@ fn hidden_block(
 /// State one measured transition's block over every alias group whose netlist agrees on the columns it
 /// carries. `when` selects the pass (see [`transition_block`]).
 fn state_transition(blocks: &mut Blocks, cell: &AnalysedCell, arc: &Arc, when: Option<Condition>) {
-    let start = cell.starts.at(&StartRow::transition(cell, arc));
+    let start = cell.starts.at(&StartRow::of(cell, &arc.start));
     for group in &groups(cell, start.nodes()) {
         blocks.state(
             transition_block(cell, group, start, arc, when.clone()),
@@ -535,7 +535,7 @@ fn state_transition(blocks: &mut Blocks, cell: &AnalysedCell, arc: &Arc, when: O
 
 /// State one hidden arc's block, as [`state_transition`] does a transition's.
 fn state_hidden(blocks: &mut Blocks, cell: &AnalysedCell, h: &HiddenArc, when: Option<Condition>) {
-    let start = cell.starts.at(&StartRow::hidden(cell, h));
+    let start = cell.starts.at(&StartRow::of(cell, &h.start));
     for group in &groups(cell, start.nodes()) {
         blocks.state(
             hidden_block(cell, group, start, h, when.clone()),
@@ -627,7 +627,7 @@ fn switching_pins(c: &Constraint) -> RacingPins {
 ///
 /// Liberate cannot infer how to prepare these non-standard state-holding cells, so every pin is listed
 /// and the full `-vector` carries the switching pins as `R`/`F`, the other inputs at their held value,
-/// and the outputs as `X`. Where that leaves the start state open, `-ic` states the pre-toggle condition
+/// and the outputs as `X`. Where the inputs do not settle the start state, `-ic` states the pre-toggle condition
 /// of every column.
 /// A general block stands for the constraint however it was reached and generalises solely by carrying
 /// no condition; a conditioned one names the input context this observation was made in
@@ -815,9 +815,9 @@ fn state_constraint(
 
 /// Every block one rest state states, in emission order.
 ///
-/// Where the inputs and outputs identify the state, its condition states it and the block is that
-/// condition alone. Where the cell rests in several states under them, the block holds the exposed nodes
-/// that tell them apart at their levels, through columns of its own.
+/// The condition sets the cell's pins, so it is the whole block wherever the pins are all there is to set.
+/// Where the state rests on an exposed node, which no condition can name, the block sets that node through
+/// columns of its own.
 ///
 /// The held form carries those nodes under the names a group's netlist holds them on, so it fans out per
 /// alias group exactly as a measured block does; the bare form carries no column, so it is the one block
@@ -828,22 +828,23 @@ fn leakage_blocks(cell: &AnalysedCell, l: &LeakageState) -> Vec<Block> {
     // input and no output fixes no literal, and the block then rests under the tautology `1`.
     let when = held_condition(cell, &l.inputs, &l.state)
         .unwrap_or_else(|| crate::logic::product(&[]).as_syntax());
-    match cell.starts.at(&StartRow::leakage(cell, l)) {
-        Start::Identified => vec![Block::LeakageResting(Resting {
+    let nodes = cell.starts.at(&StartRow::of(cell, &l.state)).nodes();
+    if nodes.is_empty() {
+        return vec![Block::LeakageResting(Resting {
             when,
             names: cell.name.clone(),
-        })],
-        Start::Open { nodes } => groups(cell, nodes)
-            .iter()
-            .map(|group| {
-                Block::LeakageHeld(Held {
-                    columns: leakage_columns(cell, group, nodes, l),
-                    when: when.clone(),
-                    names: group.names.clone(),
-                })
-            })
-            .collect(),
+        })];
     }
+    groups(cell, nodes)
+        .iter()
+        .map(|group| {
+            Block::LeakageHeld(Held {
+                columns: leakage_columns(cell, group, nodes, l),
+                when: when.clone(),
+                names: group.names.clone(),
+            })
+        })
+        .collect()
 }
 
 /// One exposed column of a block, under both the namings it needs: the node as the MODEL holds it, which
@@ -887,7 +888,7 @@ impl ConstraintColumns {
     /// The victim nodes are measured, so each needs a column: one `-probe` names them all, and the
     /// columns are what `-ic` initialises them through. A victim that is an output pin has its column
     /// already, and a second would misalign every column after it, so only the rest are added. None of
-    /// them is among the exposed nodes the start names, which tell apart states agreeing on the victims.
+    /// them is among the exposed nodes the start names, which are chosen beside the victims.
     ///
     /// [`Constraint::victim_names`] states the victim order ONCE, and the three parts below are three
     /// reads of that one list: the `-probe` line, the columns the block mints, and the level each of
@@ -923,13 +924,13 @@ impl ConstraintColumns {
 }
 
 /// The voltage a column starts at, as the cell's `logic_low`/`logic_high` expression for `level` — or
-/// nothing at all where the block's vector identifies the state it starts from.
+/// nothing at all where the block's inputs settle the state it starts from.
 ///
 /// The ONE source of an `-ic` column: every column of a block comes through here under the block's one
 /// `start`, so the line covers all of them or is absent.
 fn start_voltage(cell: &AnalysedCell, start: &Start, level: bool) -> Option<IcColumn> {
     match start {
-        Start::Identified => None,
+        Start::Settled => None,
         Start::Open { .. } => Some(IcColumn(cell.voltages.of(level).to_owned())),
     }
 }
@@ -941,7 +942,7 @@ fn start_voltage(cell: &AnalysedCell, start: &Start, level: bool) -> Option<IcCo
 ///
 /// The inputs' `-ic` levels are read where the WALK leaves them (its last step); the outputs' and
 /// exposed nodes' at the levels measured at the arc's start state. No `define_arc` renders that walk, so
-/// an internal node the vector leaves open is established through its column alone, having no pin to drive
+/// an internal node the inputs do not settle is established through its column alone, having no pin to drive
 /// it through.
 fn transition_columns(cell: &AnalysedCell, group: &Group, start: &Start, arc: &Arc) -> Vec<Column> {
     let held = arc
@@ -1640,7 +1641,7 @@ Y = "A*B"
 
     /// The `-vector` values of a measured transition's block, in `-pinlist` order.
     fn transition_vector(cell: &AnalysedCell, arc: &Arc) -> Vec<VectorValue> {
-        let start = cell.starts.at(&StartRow::transition(cell, arc));
+        let start = cell.starts.at(&StartRow::of(cell, &arc.start));
         transition_columns(cell, &one_group(cell, start.nodes()), start, arc)
             .iter()
             .map(|c| c.value)
@@ -2595,8 +2596,8 @@ Q = "CLK*M + !CLK*Q"
     }
 
     /// A master latch on one clock and a slave on another, the master exposed, with every arc class
-    /// conditioned. While both clocks hold, the master's level reaches no pin, so each kind of block has
-    /// firings whose start state only the master's own column tells apart.
+    /// conditioned. The master holds while its clock is high, so each kind of block has firings starting
+    /// there, which set the master through a column of its own.
     const MCDFF_EXPOSED: &str = r#"
 [[cell]]
 name = "MCDFFM"
@@ -2690,47 +2691,83 @@ Y = "!A"
     }
 
     #[test]
-    fn a_flop_states_a_start_condition_on_its_constraints_alone() {
-        // While the clock is low the master follows D, and while it is high Q follows the master, so the
-        // pins identify every state the flop rests in. A transition states Q by the edge it makes and a
-        // hidden arc by the level it holds; a constraint leaves Q `X`, so its start is left open. A flop
-        // rests at both levels of Q only while the clock is low, or high with either level captured, and
-        // its rest states carry no column of their own.
+    fn every_arc_of_a_flop_states_a_start_condition() {
+        // A flop holds a value at either level of its clock: Q while the clock is low, and the master, which
+        // Q follows, while it is high. No input settles either, so every arc sets the state it starts from.
+        // The master is not exposed, so a rest state's condition names all there is to set.
         let cell = analyse(&IC_DFF.replace("constraint_arcs", "when = true\nconstraint_arcs"));
         let rendered = cell_arcs(&cell, ArcsTclOptions::default());
-        let (mut constraints, mut others) = (0, 0);
+        let (mut arcs, mut leakage) = (0, 0);
         for block in &rendered.blocks {
-            let Some(m) = measured(block) else {
-                assert!(matches!(block, Block::LeakageResting(_)), "{block}");
-                continue;
-            };
-            let stated = m.columns.iter().all(|c| c.ic.is_some());
-            let constraint = matches!(
-                block,
-                Block::Setup(_) | Block::Hold(_) | Block::MinPulseWidth(_)
-            );
-            assert_eq!(stated, constraint, "{block}");
-            *(if constraint {
-                &mut constraints
+            if let Some(m) = measured(block) {
+                assert!(m.columns.iter().all(|c| c.ic.is_some()), "{block}");
+                arcs += 1;
             } else {
-                &mut others
-            }) += 1;
+                assert!(matches!(block, Block::LeakageResting(_)), "{block}");
+                leakage += 1;
+            }
         }
-        assert!(constraints > 0 && others > 0, "{constraints} {others}");
+        assert!(arcs > 0 && leakage > 0, "{arcs} {leakage}");
     }
 
     #[test]
-    fn a_held_master_is_listed_where_the_pins_leave_it_open_and_nowhere_else() {
-        // The master follows D while CLKA is low, and Q follows the master while CLKB is high. Only while
-        // it holds behind an opaque slave does no pin tell its level. A constraint probing the master
-        // lists it whatever the pins say, and one leaving Q `X` leaves the master open behind a
-        // transparent slave too, so the constraints are left aside here.
+    fn a_held_c_element_is_set_through_its_internal_node_where_one_is_exposed() {
+        // Where the inputs differ a C-element holds, so an arc starting there carries an `-ic`. With QN
+        // exposed the arc and the rest state both set QN, which drives Q. With nothing exposed Q is the
+        // state: the arc's `-ic` sets it, and so does the condition of the rest state.
+        let exposed = C2_EXPOSED.replace("constraint_arcs", "when = true\nconstraint_arcs");
+        let plain = exposed.replace("expose = [\"QN\"]\n", "");
+        assert_ne!(exposed, plain);
+        for (src, held) in [
+            (exposed, vec!["A", "B", "QN", "Q"]),
+            (plain, vec!["A", "B", "Q"]),
+        ] {
+            let cell = analyse(&src);
+            let view = cell.arc_view();
+            let holds = |state: &Minterm<Symbol>| state.value_of("A") != state.value_of("B");
+            let transitions = view.arcs.iter();
+            let transitions = transitions.map(|arc| (&arc.start, transition_text(view, arc, None)));
+            let hidden = view.hidden_arcs.iter();
+            let hidden = hidden.map(|h| (&h.start, hidden_text(view, h)));
+            let mut arcs = HashSet::new();
+            for (start, block) in transitions.chain(hidden) {
+                let holds = holds(start);
+                assert_eq!(ic_values(&block).is_some(), holds, "{block}");
+                let pins = if holds { &held[..] } else { &["A", "B", "Q"] };
+                assert_eq!(pinlist_of(&block), pins, "{block}");
+                arcs.insert(holds);
+            }
+            assert_eq!(
+                arcs.len(),
+                2,
+                "arcs start where the cell holds and where it does not"
+            );
+            for l in &view.leakage {
+                let [block] = leakage_blocks(view, l).try_into().expect("one alias group");
+                match &block {
+                    Block::LeakageHeld(h) => {
+                        assert!(holds(&l.state), "{block}");
+                        let names: Vec<&str> = h.columns.iter().map(|c| c.name.as_str()).collect();
+                        assert_eq!(names, held, "{block}");
+                        assert!(names.contains(&"QN"), "{block}");
+                    }
+                    _ => assert!(!holds(&l.state) || !held.contains(&"QN"), "{block}"),
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_master_is_listed_where_it_holds_and_nowhere_else() {
+        // The master follows D while CLKA is low and holds while it is high. Q follows it or holds beside
+        // it, and settles it in neither case. A constraint probing the master lists it wherever it starts,
+        // so the constraints are left aside here.
         let cell = analyse(MCDFF_EXPOSED);
         let view = cell.arc_view();
         let mut listed = HashSet::new();
         let mut check = |state: &Minterm<Symbol>, block: String| {
             let level = |pin: &str| state.value_of(pin).expect("a start state fixes every pin");
-            let open = level("CLKA") && !level("CLKB");
+            let open = level("CLKA");
             assert_eq!(block.contains("{CLKA CLKB D M Q}"), open, "{block}");
             listed.insert(open);
         };
@@ -2998,8 +3035,8 @@ Y = "!W"
 
     #[test]
     fn an_exposed_node_renders_its_own_pinlist_vector_and_ic_columns() {
-        // `CLKB` rising opens the slave onto a master held high behind `CLKA`, and drives `Q` up. No pin
-        // tells the master's level, so it takes a column, which `-ic` starts high; its `-vector` column
+        // `CLKB` rising opens the slave onto a master held high behind `CLKA`, and drives `Q` up. The
+        // master holds the state, so it takes a column, which `-ic` starts high; its `-vector` column
         // is `X`, since a column there forces the node and the cell is what drives it.
         let cell = analyse(MCDFF_EXPOSED);
         let tcl = emit(&cell, NO_LEAKAGE);
@@ -3015,7 +3052,7 @@ Y = "!W"
             }
             assert_eq!(pinlist_of(&block), ["CLKA", "CLKB", "D", "M", "Q"]);
             assert_eq!([vector[1], vector[3]], ["R", "X"], "{block}");
-            let ic = ic_values(&block).expect("no pin tells the held master's level");
+            let ic = ic_values(&block).expect("the master holds");
             assert_eq!([ic[0], ic[1], ic[3], ic[4]], ["$VDD", "0", "$VDD", "0"]);
             assert!(
                 !block.contains("-prevector"),
@@ -3028,7 +3065,7 @@ Y = "!W"
 
     #[test]
     fn a_combinational_exposed_node_takes_no_column() {
-        // The exposed AND term follows from the inputs, so every vector identifies its level and no block
+        // The exposed AND term follows from the inputs, so they settle its level and no block
         // has a use for a column of it.
         let cell = analyse(AN2_EXPOSED);
         let rendered = cell_arcs(&cell, ArcsTclOptions::default());
@@ -3142,7 +3179,7 @@ Y = "!W"
                 "X",
                 "the exposed column is unstated:\n{block}"
             );
-            let start = ic_values(block).expect("a constraint leaves Q open where it holds")[i];
+            let start = ic_values(block).expect("the constraints start where the cell holds")[i];
             assert!(
                 [cell.voltages.of(false), cell.voltages.of(true)].contains(&start),
                 "the unstated column still starts at a stated level:\n{block}"
@@ -3276,7 +3313,7 @@ Y = "!W"
                     pins.len(),
                     "one -vector symbol per column:\n{block}"
                 );
-                let ic = ic_values(&block).expect("the fixture's constraints leave Q open");
+                let ic = ic_values(&block).expect("the constraints start where the cell holds");
                 assert_eq!(ic.len(), pins.len(), "one -ic voltage per column:\n{block}");
                 for node in probe.split_whitespace() {
                     assert_eq!(
@@ -3404,7 +3441,7 @@ Y = "!W"
                     .is_empty(),
                 "the block names what the pulse's width decides:\n{block}"
             );
-            let ic = ic_values(block).expect("the fixture's pulses leave Q open");
+            let ic = ic_values(block).expect("a flop always holds");
             assert_eq!(
                 ic.len(),
                 pinlist_of(block).len(),
@@ -3921,7 +3958,7 @@ Y = "!(A*B)"
             );
             // The master has no pin, so the block adds its column between the inputs and the outputs.
             assert_eq!(pinlist_of(block), ["CLK", "D", "M", "Q"], "{block}");
-            let ic = ic_values(block).expect("the flop's constraints leave Q open");
+            let ic = ic_values(block).expect("a flop always holds");
             assert_eq!(ic.len(), 4, "one -ic column per pinlist column: {block}");
             let vector = braced(block, "-vector").expect("a constraint block renders a -vector");
             assert_eq!(
@@ -5077,7 +5114,7 @@ Q = "CLKB*b1 + !CLKB*Q"
             "exposure tells every rest state apart: {:?}",
             rendered.conflations
         );
-        // Each block lists the latches that tell its state apart, between the inputs and the output.
+        // Each block lists the latches it sets, between the inputs and the output.
         let mut listed = 0;
         for block in &rendered.blocks {
             let Block::LeakageHeld(held) = block else {
@@ -5095,7 +5132,7 @@ Q = "CLKB*b1 + !CLKB*Q"
             );
             listed += 1;
         }
-        assert!(listed > 0, "the latches tell rest states apart:\n{tcl}");
+        assert!(listed > 0, "the latches hold in some rest states:\n{tcl}");
     }
 
     #[test]
@@ -6075,7 +6112,7 @@ Q = "CLK*M + !CLK*Q"
 
     #[test]
     fn logic_level_overrides_reach_the_ic_lines() {
-        // Every cell of the spec has a constraint whose vector leaves an output's level open, so it states
+        // Every cell of the spec has blocks starting where it holds a value, so it states
         // start voltages, and the two overrides are the only ones it can hold.
         for spec in &parse_spec(MULTI_LEVELS).unwrap().cells {
             let cell = spec.analyse().unwrap();

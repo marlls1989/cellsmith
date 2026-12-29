@@ -836,7 +836,7 @@ pub struct AnalysedCell {
     /// The outputs the `-when` of a hidden arc, a leakage state or a constraint names beside the inputs it
     /// holds. See [`crate::logic::identify`].
     pub(crate) identifying: IdentifyingOutputs,
-    /// What each record's block states of the state it starts from. See [`crate::logic::start`].
+    /// What each record's block sets to put the cell in the state it starts from. See [`crate::logic::start`].
     pub(crate) starts: Starts,
     /// The cell's detected hazards — one [`Hazard`] per (cause, outcome) pair a probe observes: a race
     /// or a pulse, settling indeterminately or oscillating (empty for cells with no such risk). The
@@ -1011,6 +1011,7 @@ impl Cell {
         // no signal function is ever rebuilt.
         let builder = sync_bdd_builder!();
         let mut bdds = build_signal_bdds(&analysed, &builder);
+        let written = bdds.clone();
         let order: Vec<Symbol> = analysed.signals().map(|s| s.name.clone()).collect();
         let outputs: BTreeSet<Symbol> = analysed.outputs.iter().map(|o| o.name.clone()).collect();
         // An exposed node must keep its name to be addressable by the arcs, so it joins the outputs in
@@ -1028,7 +1029,7 @@ impl Cell {
         // Nothing exposed: the minimised map already IS the model, and the cell carries a single view.
         if self.expose.is_empty() {
             return Ok(self
-                .finish_view(analysed, &bdds, &min, Exploration::Fresh(budget))
+                .finish_view(analysed, &written, &bdds, &min, Exploration::Fresh(budget))
                 .map_err(stopped)?
                 .view);
         }
@@ -1041,7 +1042,7 @@ impl Cell {
             view: arc_view,
             explored,
         } = self
-            .finish_view(analysed, &bdds, &min, Exploration::Fresh(budget))
+            .finish_view(analysed, &written, &bdds, &min, Exploration::Fresh(budget))
             .map_err(stopped)?;
 
         // Release the exposure and carry the SAME map on to the outputs-only minimised model. The
@@ -1068,7 +1069,13 @@ impl Cell {
         let FinishedView {
             view: mut model, ..
         } = self
-            .finish_view(self.analyse_signals()?, &bdds, &min.then(released), reused)
+            .finish_view(
+                self.analyse_signals()?,
+                &written,
+                &bdds,
+                &min.then(released),
+                reused,
+            )
             .map_err(stopped)?;
         debug_assert!(
             arc_view.exposed_view.is_none(),
@@ -1092,6 +1099,7 @@ impl Cell {
     fn finish_view<B: Brand, C: ManagerCell + Send + Sync>(
         &self,
         mut view: AnalysedCell,
+        written: &BTreeMap<Symbol, Bdd<B, C>>,
         bdds: &BTreeMap<Symbol, Bdd<B, C>>,
         min: &crate::logic::minimise::Minimised,
         exploration: Exploration<'_>,
@@ -1116,6 +1124,7 @@ impl Cell {
             explored,
         } = crate::logic::analysis::analyse_machine(
             &view,
+            written,
             bdds,
             !self.no_edge_collapse,
             exploration,
@@ -2566,8 +2575,7 @@ Q = "CLK*M + !CLK*Q"
         )
     }
 
-    /// A master and a slave on two clocks, as [`dff_src`] spells them. While both hold, the master's level
-    /// reaches no pin.
+    /// A master and a slave on two clocks, as [`dff_src`] spells them, so that both can hold at once.
     fn mcdff_src(expose: &str) -> String {
         format!(
             r#"
@@ -2585,15 +2593,14 @@ Q = "CLKB*M + !CLKB*Q"
     }
 
     /// One fixture for the exposure comparison: a TOML source that exposes an internal node, the same
-    /// cell's exposure-free spelling, the name of the node exposure names, and whether the cell rests in
-    /// two states its pins do not tell apart, which is what a block lists the node for. The two sources are
+    /// cell's exposure-free spelling, and the name of the node exposure names, which holds the cell's state
+    /// under some inputs, so that the blocks starting there list it. The two sources are
     /// value fragments of the fixture text, so they stay `String`; the node is a signal name and
     /// carries `Symbol`.
     struct ExposureFixture {
         exposing: String,
         exposure_free: String,
         node: Symbol,
-        hidden_from_pins: bool,
     }
 
     /// The exposing fixtures paired with their exposure-free spelling, and the node each exposes.
@@ -2603,19 +2610,16 @@ Q = "CLKB*M + !CLKB*Q"
                 exposing: c_element_src(r#"expose = ["QN"]"#),
                 exposure_free: c_element_src(""),
                 node: Symbol::from("QN"),
-                hidden_from_pins: false,
             },
             ExposureFixture {
                 exposing: dff_src(r#"expose = ["M"]"#),
                 exposure_free: dff_src(""),
                 node: Symbol::from("M"),
-                hidden_from_pins: false,
             },
             ExposureFixture {
                 exposing: mcdff_src(r#"expose = ["M"]"#),
                 exposure_free: mcdff_src(""),
                 node: Symbol::from("M"),
-                hidden_from_pins: true,
             },
         ]
     }
@@ -2810,8 +2814,8 @@ Q = "CLKB*M + !CLKB*Q"
             let cell = exposed.repr_name();
             assert_same_cell_records(&exposed, &plain);
 
-            // The deck differs in one way: the exposing run lists the node where the pins do not tell its
-            // level, and the other run lists it nowhere.
+            // The deck differs in one way: the exposing run lists the node where it holds the state, and the
+            // other run lists it nowhere.
             let lists_node = |c| {
                 let deck = Deck(&[cell_arcs(c, ArcsTclOptions::default())]).to_string();
                 deck.lines()
@@ -2819,11 +2823,7 @@ Q = "CLKB*M + !CLKB*Q"
                     .flat_map(str::split_whitespace)
                     .any(|t| t.trim_matches(['{', '}']) == node)
             };
-            assert_eq!(
-                lists_node(&exposed),
-                fixture.hidden_from_pins,
-                "cell {cell}"
-            );
+            assert!(lists_node(&exposed), "cell {cell}");
             assert!(!lists_node(&plain), "cell {cell}");
         }
     }

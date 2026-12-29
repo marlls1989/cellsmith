@@ -21,8 +21,8 @@
 //!      and the prevector is the BFS path — each node projected onto the inputs — that reaches the
 //!      arc's start state in cellsmith's own model, driving every state variable (internal ones
 //!      included) to its value there. It is not emitted: no `define_arc` carries a `-prevector`, and
-//!      a block states its start by the levels its vector holds, and by an `-ic` where those leave the
-//!      state open (see `logic::start`). The walk is what identifies the start state, and both `-ic`
+//!      a block states its start by the inputs its vector holds, and by an `-ic` where those do not
+//!      settle the state (see `logic::start`). The walk is what identifies the start state, and both `-ic`
 //!      and the vector's held columns are read off its last step.
 
 use std::collections::HashSet;

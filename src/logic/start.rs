@@ -1,103 +1,85 @@
-//! What a block states of the state it starts from, beside its vector.
+//! What a block sets to put the cell in the state it starts from.
 //!
-//! A `-vector` states the level each input starts at, and the level of every output it does not leave
-//! `X`. Where the cell rests in one state under those levels, the vector identifies that state and the
-//! block states nothing else. Where it rests in several, the block has to say which of them it starts
-//! from, and it does so through its columns: a `define_arc` in an `-ic`, a `define_leakage` in its
-//! `-vector`.
+//! The inputs a block holds drive the cell, and every node that follows from them settles on its own.
+//! Where they leave a node able to rest at either level, the block sets the state: a `define_arc` in its
+//! `-ic`, a `define_leakage` in the `-when` naming its pins and the `-vector` forcing an internal node.
 //!
-//! The rest states of the cell are one Boolean function over its signals, true at each state the cell
-//! rests in. Fixing the levels the vector states leaves the function of the states it leaves open, and
-//! the vector identifies the block's state exactly where that function is the state's own point.
+//! A level set on a node reaches what the node drives and nothing that drives it. So a node settles where
+//! its own function, as the spec writes it, leaves it one level to rest at once the nodes set are at
+//! theirs. Setting `QN` of a C-element written `QN = !(A*B + IQ*(A+B))`, `IQ = !QN`, `Q = !QN` settles
+//! `Q`; setting `Q` leaves `QN` and `IQ` holding either value between them. The functions are read before
+//! the state-space minimisation, which rewrites one node of such a loop as an alias of another and with it
+//! which of them drives which.
 //!
-//! A block stating its start state states every input and output, and every node it probes. What is left
-//! to tell apart is the states that agree on all of those, and the exposed nodes named are the fewest
-//! that do ([`identifying`]). A signal that is neither a pin, nor exposed, nor probed has no column in
-//! the block, so states differing only there are one state to it.
+//! The exposed nodes set are the fewest that settle every node the block can list. An output is itself the
+//! state where no exposed node settles it, and is then set beside them.
+//!
+//! The functions of the signals, each held equal to its own signal, are one Boolean function true at every
+//! point the cell can rest at. Setting a node puts its level in place of its function. With one variable
+//! per exposed node choosing between the two, quantifying the signals away leaves the function of the
+//! choices that settle the cell, whose smallest is taken ([`smallest_set`]).
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use espresso_logic::bdd::{Bdd, Brand, ManagerCell};
 use espresso_logic::{Minterm, Symbol};
 use rayon::prelude::*;
 
-use crate::logic::analysis::Machine;
-use crate::logic::arcs::{Arc, HiddenArc};
 use crate::logic::constraint::Constraint;
 use crate::logic::edge::points_bdd;
-use crate::logic::identify::identifying;
-use crate::logic::leakage::LeakageState;
+use crate::logic::identify::smallest_set;
 use crate::model::AnalysedCell;
 
-/// The state one block starts from, as the block can address it.
+/// The state one block starts from, by the nodes it can list. Every row is over the cell's own names.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct StartRow {
-    /// The levels the vector states: every input, and the outputs it does not leave `X`.
-    stated: Minterm<Symbol>,
-    /// The levels of every node the block lists whatever its start: the inputs, the outputs and the nodes
-    /// it probes.
-    listed: Minterm<Symbol>,
-    /// The levels of every node the block can list: those, and the cell's exposed nodes.
-    reached: Minterm<Symbol>,
+    inputs: Minterm<Symbol>,
+    outputs: Minterm<Symbol>,
+    /// The nodes the block probes that are no outputs. It lists them whatever its start.
+    probed: Minterm<Symbol>,
+    /// The exposed nodes the block does not probe, which it lists where it has to set them.
+    exposed: Minterm<Symbol>,
 }
 
 impl StartRow {
-    fn of<'a>(
-        cell: &'a AnalysedCell,
-        state: &Minterm<Symbol>,
-        stated: impl Iterator<Item = &'a Symbol>,
-        probed: &[Symbol],
-    ) -> Self {
-        let listed = || {
-            let unlisted = probed.iter().filter(|node| !is_output(cell, node));
-            cell.inputs.iter().chain(outputs(cell)).chain(unlisted)
-        };
+    /// The start of a block measuring from `state` and probing no internal node: a transition, a hidden arc
+    /// or a rest state.
+    pub(crate) fn of(cell: &AnalysedCell, state: &Minterm<Symbol>) -> Self {
+        StartRow::probing(cell, state, &[])
+    }
+
+    /// The start of a constraint's block, which probes its victims.
+    pub(crate) fn constraint(cell: &AnalysedCell, c: &Constraint) -> Self {
+        StartRow::probing(cell, &c.state, c.victim_names())
+    }
+
+    fn probing(cell: &AnalysedCell, state: &Minterm<Symbol>, probed: &[Symbol]) -> Self {
+        let outputs = || cell.outputs.iter().map(|o| &o.name);
+        let internal = |node: &&Symbol| !outputs().any(|output| output == *node);
         let exposed = cell.exposed_signals().filter(|node| !probed.contains(node));
         StartRow {
-            stated: state.project_to(cell.inputs.iter().chain(stated)),
-            listed: state.project_to(listed()),
-            reached: state.project_to(listed().chain(exposed)),
+            inputs: state.project_to(&cell.inputs),
+            outputs: state.project_to(outputs()),
+            probed: state.project_to(probed.iter().filter(internal)),
+            exposed: state.project_to(exposed),
         }
     }
 
-    /// Where a transition starts: its vector leaves every output but the measured one `X`.
-    pub(crate) fn transition(cell: &AnalysedCell, arc: &Arc) -> Self {
-        let measured = outputs(cell).filter(|output| **output == arc.output.pin);
-        StartRow::of(cell, &arc.start, measured, &[])
-    }
-
-    /// Where a hidden arc starts: its vector holds every output.
-    pub(crate) fn hidden(cell: &AnalysedCell, h: &HiddenArc) -> Self {
-        StartRow::of(cell, &h.start, outputs(cell), &[])
-    }
-
-    /// Where a constraint starts: its vector leaves every output `X`.
-    pub(crate) fn constraint(cell: &AnalysedCell, c: &Constraint) -> Self {
-        StartRow::of(cell, &c.state, std::iter::empty(), c.victim_names())
-    }
-
-    /// The state a leakage block rests in, whose condition names the inputs and the outputs that follow
-    /// from no others.
-    pub(crate) fn leakage(cell: &AnalysedCell, l: &LeakageState) -> Self {
-        StartRow::of(cell, &l.state, outputs(cell), &[])
+    /// Every node the block can list beside its inputs, at its level.
+    fn levels(&self) -> impl Iterator<Item = Minterm<Symbol>> + '_ {
+        [&self.outputs, &self.probed, &self.exposed]
+            .into_iter()
+            .flat_map(|row| row.vars().iter().map(|node| row.project_to([node])))
     }
 }
 
-fn outputs(cell: &AnalysedCell) -> impl Iterator<Item = &Symbol> {
-    cell.outputs.iter().map(|o| &o.name)
-}
-
-fn is_output(cell: &AnalysedCell, node: &Symbol) -> bool {
-    outputs(cell).any(|output| output == node)
-}
-
-/// Whether a block's vector identifies the state it starts from.
+/// Whether the inputs a block holds settle the state it starts from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Start {
-    /// The cell rests in one state under the levels the vector states.
-    Identified,
-    /// The cell rests in several, so the block states the level of each node it lists. `nodes` are the
-    /// exposed nodes it lists to tell apart the states its pins and probed nodes do not.
+    /// Every node the block can list follows from the inputs.
+    Settled,
+    /// Some node can rest at either level under the inputs, so the block sets the state. `nodes` are the
+    /// exposed nodes it lists to do so; where there are none, the outputs and probed nodes are the state.
     Open { nodes: Vec<Symbol> },
 }
 
@@ -105,7 +87,7 @@ impl Start {
     /// The exposed nodes the block lists.
     pub(crate) fn nodes(&self) -> &[Symbol] {
         match self {
-            Start::Identified => &[],
+            Start::Settled => &[],
             Start::Open { nodes } => nodes,
         }
     }
@@ -118,26 +100,16 @@ pub(crate) struct Starts {
 }
 
 impl Starts {
-    /// Work out the start of each of `rows` from `rest`, every rest state of `m`.
+    /// Work out the start of each of `rows` over `written`, each signal's function as the spec writes it.
     pub(crate) fn of<B: Brand, C: ManagerCell + Send + Sync>(
-        m: &Machine<B, C>,
-        rest: &[LeakageState],
+        written: &BTreeMap<Symbol, Bdd<B, C>>,
         rows: HashSet<StartRow>,
     ) -> Self {
-        // A cell with no function has no signal beside its inputs, and every vector states those.
-        let Some(function) = m.deltas.iter().chain(&m.combinational).next() else {
-            let identified = rows.into_iter().map(|row| (row, Start::Identified));
-            return Starts {
-                rows: identified.collect(),
-            };
-        };
-        let builder = function.delta.builder();
-        let rest = points_bdd(&builder, rest.iter().map(|l| l.state.clone()));
         Starts {
             rows: rows
                 .into_par_iter()
                 .map(|row| {
-                    let start = start(&rest, &row);
+                    let start = start(written, &row);
                     (row, start)
                 })
                 .collect(),
@@ -151,199 +123,293 @@ impl Starts {
     }
 }
 
-/// The start of a block at `row`, over `rest`, the function of the cell's rest states.
-fn start<B: Brand, C: ManagerCell>(rest: &Bdd<B, C>, row: &StartRow) -> Start {
-    let builder = rest.builder();
-    // The states left open once `known` is fixed, over the nodes the block can list.
-    let open = |known: &Minterm<Symbol>| {
-        let left = match rest.evaluate(known) {
-            Ok(constant) => builder.constant(constant),
-            Err(left) => left,
-        };
-        let unlisted: Vec<Symbol> = left
-            .variables()
-            .filter(|signal| !row.reached.vars().contains(signal))
-            .collect();
-        left.exists(unlisted)
+/// The start of a block at `row`, over `written`, the functions of the cell's signals.
+fn start<B: Brand, C: ManagerCell>(written: &BTreeMap<Symbol, Bdd<B, C>>, row: &StartRow) -> Start {
+    // A cell with no function has nothing but inputs.
+    let Some(function) = written.values().next() else {
+        return Start::Settled;
     };
-    let beside = |known: &Minterm<Symbol>| -> Vec<Symbol> {
-        let nodes = row.reached.vars().iter();
-        nodes
-            .filter(|node| !known.vars().contains(node))
-            .cloned()
+    let builder = function.builder();
+    let all = |parts: &mut dyn Iterator<Item = Bdd<B, C>>| {
+        parts.fold(builder.constant(true), |all, part| &all & &part)
+    };
+    // Each signal resting where its function puts it, under the inputs held.
+    let follows: BTreeMap<&Symbol, Bdd<B, C>> = written
+        .iter()
+        .map(|(signal, function)| {
+            let function = match function.evaluate(&row.inputs) {
+                Ok(constant) => builder.constant(constant),
+                Err(left) => left,
+            };
+            let equation = builder.var(signal).ite(&function, &!&function);
+            (signal, equation)
+        })
+        .collect();
+    let level: BTreeMap<Symbol, Bdd<B, C>> = row
+        .levels()
+        .map(|level| (level.vars()[0].clone(), points_bdd(&builder, [level])))
+        .collect();
+    // The points the cell can rest at with `set` at their levels, and the nodes those leave open.
+    let resting = |set: &[Symbol]| {
+        all(&mut follows.iter().map(|(signal, equation)| {
+            let set = set.contains(signal);
+            if set { &level[*signal] } else { equation }.clone()
+        }))
+    };
+    let unsettled = |set: &[Symbol]| -> Vec<Symbol> {
+        let resting = resting(set);
+        let elsewhere = |at: &Bdd<B, C>| &resting & &!at;
+        level
+            .iter()
+            .filter(|(_, at)| !elsewhere(at).equivalent_to(&builder.constant(false)))
+            .map(|(node, _)| node.clone())
             .collect()
     };
-    let own = points_bdd(&builder, [row.reached.project_to(beside(&row.stated))]);
-    if open(&row.stated).equivalent_to(&own) {
-        return Start::Identified;
+    if unsettled(&[]).is_empty() {
+        return Start::Settled;
     }
-    let nodes = beside(&row.listed);
-    let states = open(&row.listed).cover_over(&nodes).maximize();
-    let states: BTreeSet<&Minterm<Symbol>> = states.cubes().map(|state| state.inputs()).collect();
+
+    // What the block sets whichever exposed nodes it lists: the nodes it probes, and each output that
+    // setting every exposed node still leaves open.
+    let exposed = row.exposed.vars();
+    let mut set: Vec<Symbol> = row.probed.vars().iter().chain(exposed).cloned().collect();
+    loop {
+        let open = unsettled(&set);
+        if open.is_empty() {
+            break;
+        }
+        set.extend(open);
+    }
+    set.retain(|node| !exposed.contains(node));
+
+    // One variable per exposed node, true where it is set. A signal's name holds no space.
+    let choices: Vec<Symbol> = exposed
+        .iter()
+        .map(|node| Symbol::from(format!("set {node}")))
+        .collect();
+    let resting = all(&mut follows.iter().map(|(signal, equation)| {
+        if set.contains(signal) {
+            return level[*signal].clone();
+        }
+        match exposed.iter().position(|node| node == *signal) {
+            Some(i) => builder.var(&choices[i]).ite(&level[*signal], equation),
+            None => equation.clone(),
+        }
+    }));
+    let own = all(&mut level.values().cloned());
+    let leaves_open = (&resting & &!&own).exists(written.keys());
+    let nodes = smallest_set(&!&leaves_open, &choices);
     Start::Open {
-        nodes: identifying(&builder, &nodes, &states),
+        nodes: nodes.into_iter().map(|i| exposed[i].clone()).collect(),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use std::collections::HashSet;
-    use std::sync::LazyLock;
 
-    use espresso_logic::{Minterm, Symbol};
+    use espresso_logic::{bdd_builder, Minterm, Symbol};
     use rayon::prelude::*;
 
-    use super::{outputs, Start, StartRow};
-    use crate::logic::arcs::PinEdge;
-    use crate::model::{analyse_one, parse_spec, AnalysedCell, ConstraintPins};
+    use super::{Start, StartRow};
+    use crate::model::{
+        analyse_one, build_signal_bdds, parse_spec, AnalysedCell, Cell, ConstraintPins,
+    };
 
-    /// Every example cell with its constraints generated, so each kind of record is present.
-    static EXAMPLES: LazyLock<Vec<AnalysedCell>> = LazyLock::new(|| {
-        [
+    /// The start of every block `cell` can state.
+    fn rows(cell: &AnalysedCell) -> HashSet<StartRow> {
+        let states = cell.leakage.iter().map(|l| &l.state);
+        let states = states.chain(cell.arcs.iter().map(|arc| &arc.start));
+        let states = states.chain(cell.hidden_arcs.iter().map(|h| &h.start));
+        let constraints = cell.constraints.iter();
+        states
+            .map(|state| StartRow::of(cell, state))
+            .chain(constraints.map(|c| StartRow::constraint(cell, c)))
+            .collect()
+    }
+
+    /// One combination of levels over a cell's signals, a bit per signal: the levels, and the signals
+    /// whose own function puts them at the other level there.
+    struct Point {
+        levels: u32,
+        moved: u32,
+    }
+
+    /// Every combination of levels over the signals of a cell under one row of inputs.
+    struct Points {
+        signals: Vec<Symbol>,
+        points: Vec<Point>,
+    }
+
+    impl Points {
+        fn of(spec: &Cell, inputs: &Minterm<Symbol>) -> Self {
+            let builder = bdd_builder!();
+            let written = spec.analyse_signals().expect("the example is valid");
+            let functions = build_signal_bdds(&written, &builder);
+            let signals: Vec<Symbol> = functions.keys().cloned().collect();
+            let points = (0..1u32 << signals.len()).map(|levels| {
+                let held = |i: usize| levels >> i & 1 == 1;
+                let inputs = inputs
+                    .vars()
+                    .iter()
+                    .map(|pin| (pin.clone(), inputs.value_of(pin)));
+                let signals = signals.iter().enumerate();
+                let row: Vec<_> = inputs
+                    .chain(signals.map(|(i, signal)| (signal.clone(), Some(held(i)))))
+                    .collect();
+                let point = Minterm::labeled(&row).expect("no signal is an input");
+                let moved = functions.values().enumerate().filter(|(i, function)| {
+                    let Ok(level) = function.evaluate(&point) else {
+                        panic!("a point fixes every signal");
+                    };
+                    level != held(*i)
+                });
+                let moved = moved.map(|(i, _)| 1 << i).sum();
+                Point { levels, moved }
+            });
+            let points = points.collect();
+            Points { signals, points }
+        }
+
+        fn mask<'a>(&self, nodes: impl IntoIterator<Item = &'a Symbol>) -> u32 {
+            let bit = |node: &Symbol| self.signals.iter().position(|signal| signal == node);
+            let bits = nodes
+                .into_iter()
+                .map(|node| 1 << bit(node).expect("a signal"));
+            bits.sum()
+        }
+
+        /// The nodes among `listed` left open once those in `set` are at their levels in `state`: the ones
+        /// at another level at some point where every signal but those set rests.
+        fn open(&self, state: u32, set: u32, listed: u32) -> u32 {
+            let points = self.points.iter();
+            points
+                .filter(|p| p.moved & !set == 0 && (p.levels ^ state) & set == 0)
+                .fold(0, |open, p| open | (p.levels ^ state) & listed)
+        }
+    }
+
+    /// Hold every start of `spec` to the walk over its signals' levels. Returns the exposed nodes named.
+    fn check(mut spec: Cell) -> usize {
+        spec.constraint_arcs = ConstraintPins::All;
+        let analysed = spec.analyse().expect("the example analyses");
+        let cell = analysed.arc_view();
+        let rows = rows(cell);
+        let held: HashSet<Minterm<Symbol>> = rows.iter().map(|row| row.inputs.clone()).collect();
+        let named = held.into_par_iter().map(|inputs| {
+            let points = Points::of(&spec, &inputs);
+            let rows = rows.iter().filter(|row| row.inputs == inputs);
+            let named = rows.map(|row| {
+                let nodes = [&row.outputs, &row.probed, &row.exposed];
+                let listed = points.mask(nodes.iter().flat_map(|row| row.vars()));
+                let high = nodes.iter().flat_map(|row| {
+                    let vars = row.vars().iter();
+                    vars.filter(|node| row.value_of(*node) == Some(true))
+                });
+                let state = points.mask(high);
+                let open = |set| points.open(state, set, listed);
+                let start = cell.starts.at(row);
+                assert_eq!(
+                    *start == Start::Settled,
+                    open(0) == 0,
+                    "{:?}: {row:?}",
+                    cell.name
+                );
+                if *start == Start::Settled {
+                    return 0;
+                }
+                // The outputs no exposed node settles are the state beside the nodes named.
+                let probed = points.mask(row.probed.vars());
+                let exposed = points.mask(row.exposed.vars());
+                let outputs = open(probed | exposed);
+                assert_eq!(outputs & !points.mask(row.outputs.vars()), 0);
+                let named = points.mask(start.nodes());
+                let settles = |nodes: u32| open(probed | outputs | nodes) == 0;
+                assert!(
+                    settles(named),
+                    "{:?} is left open: {row:?} {start:?}",
+                    cell.name
+                );
+                for fewer in 0..=exposed {
+                    let fewer_nodes =
+                        fewer & !exposed == 0 && fewer.count_ones() < named.count_ones();
+                    assert!(
+                        !(fewer_nodes && settles(fewer)),
+                        "{:?} names more than it needs: {row:?} {start:?}",
+                        cell.name
+                    );
+                }
+                start.nodes().len()
+            });
+            named.sum::<usize>()
+        });
+        named.sum()
+    }
+
+    #[test]
+    fn the_nodes_set_settle_every_example_and_no_fewer_do() {
+        let named: usize = [
             include_str!("../../examples/cells.toml"),
             include_str!("../../examples/sequentials.toml"),
         ]
         .into_par_iter()
         .flat_map(|src| parse_spec(src).expect("the example parses").cells)
-        .map(|mut cell| {
-            cell.constraint_arcs = ConstraintPins::All;
-            cell.analyse().expect("the example analyses")
-        })
-        .collect()
-    });
-
-    /// Every example cell's arc view with the start of each block it can state.
-    fn starts() -> impl ParallelIterator<Item = (&'static AnalysedCell, StartRow)> {
-        EXAMPLES.par_iter().flat_map(|cell| {
-            let cell = cell.arc_view();
-            rows(cell).into_par_iter().map(move |row| (cell, row))
-        })
-    }
-
-    /// The start of every block `cell` can state.
-    fn rows(cell: &AnalysedCell) -> Vec<StartRow> {
-        let leakage = cell.leakage.iter().map(|l| StartRow::leakage(cell, l));
-        let arcs = cell.arcs.iter().map(|arc| StartRow::transition(cell, arc));
-        let hidden = cell.hidden_arcs.iter().map(|h| StartRow::hidden(cell, h));
-        let constraints = cell.constraints.iter();
-        let constraints = constraints.map(|c| StartRow::constraint(cell, c));
-        leakage
-            .chain(arcs)
-            .chain(hidden)
-            .chain(constraints)
-            .collect()
-    }
-
-    /// The rest states of `cell` agreeing with `known`, each at the levels of the nodes `row` reaches.
-    fn agreeing(
-        cell: &AnalysedCell,
-        row: &StartRow,
-        known: &Minterm<Symbol>,
-    ) -> HashSet<Minterm<Symbol>> {
-        cell.leakage
-            .iter()
-            .filter(|l| l.state.is_subset_of(known))
-            .map(|l| l.state.project_to(row.reached.vars()))
-            .collect()
-    }
-
-    #[test]
-    fn a_vector_identifies_a_start_where_one_rest_state_agrees_with_it() {
-        let identified: HashSet<bool> = starts()
-            .map(|(cell, row)| {
-                let one = agreeing(cell, &row, &row.stated).len() == 1;
-                let start = cell.starts.at(&row);
-                assert_eq!(*start == Start::Identified, one, "{:?}: {row:?}", cell.name);
-                one
-            })
-            .collect();
-        assert_eq!(identified.len(), 2, "the examples cover both verdicts");
-    }
-
-    #[test]
-    fn the_nodes_named_tell_apart_every_state_the_listed_nodes_leave_open_and_none_is_spare() {
-        let named: usize = starts()
-            .map(|(cell, row)| {
-                let start = cell.starts.at(&row);
-                let nodes = start.nodes();
-                let states = agreeing(cell, &row, &row.listed);
-                let told_apart = |nodes: &[Symbol]| {
-                    let levels: HashSet<_> = states.iter().map(|s| s.project_to(nodes)).collect();
-                    levels.len()
-                };
-                assert_eq!(told_apart(nodes), states.len(), "{:?}: {row:?}", cell.name);
-                for (i, node) in nodes.iter().enumerate() {
-                    let mut fewer = nodes.to_vec();
-                    fewer.remove(i);
-                    assert!(
-                        told_apart(&fewer) < states.len(),
-                        "{:?} names {node} for nothing: {row:?}",
-                        cell.name
-                    );
-                }
-                nodes.len()
-            })
-            .sum();
+        .map(check)
+        .sum();
         assert!(named > 0, "the examples name exposed nodes");
     }
 
-    #[test]
-    fn an_output_left_unstated_leaves_the_start_open_and_names_no_node() {
-        // A C-element holds either level where its inputs differ. Its constraints leave Q unstated there,
-        // so their start is open, and stating Q is all it takes; a transition states Q by its edge.
-        let src = r#"
-[[cell]]
-name = "C2"
-inputs = ["A", "B"]
-constraint_arcs = true
-[cell.outputs]
-Q = "A*B + Q*(A+B)"
-"#;
-        let cell = analyse_one(src);
-        assert!(!cell.constraints.is_empty(), "the C-element is constrained");
-        for c in &cell.constraints {
-            let a = c.state.value_of("A");
-            let start = cell.starts.at(&StartRow::constraint(&cell, c));
-            if a == c.state.value_of("B") {
-                assert_eq!(*start, Start::Identified, "{c:?}");
-            } else {
-                assert_eq!(*start, Start::Open { nodes: Vec::new() }, "{c:?}");
+    /// The nodes the C-element of `functions` sets where its inputs differ, whichever block starts there.
+    /// Checks that every block starting there sets the state, and that none does where the inputs agree.
+    fn held_c_element(functions: &str) -> Vec<Symbol> {
+        let analysed = analyse_one(&format!(
+            "[[cell]]\nname = \"C2\"\ninputs = [\"A\", \"B\"]\nconstraint_arcs = true\n{functions}"
+        ));
+        let cell = analysed.arc_view();
+        let mut held = HashSet::new();
+        for row in rows(cell) {
+            let differ = row.inputs.value_of("A") != row.inputs.value_of("B");
+            match cell.starts.at(&row) {
+                Start::Settled => assert!(!differ, "{row:?}"),
+                Start::Open { nodes } => {
+                    assert!(differ, "{row:?}");
+                    if row.probed.vars().is_empty() {
+                        held.insert(nodes.clone());
+                    }
+                }
             }
         }
-        for arc in &cell.arcs {
-            let start = cell.starts.at(&StartRow::transition(&cell, arc));
-            assert_eq!(*start, Start::Identified, "{arc:?}");
+        assert_eq!(held.len(), 1, "{held:?}");
+        held.into_iter().next().expect("one set")
+    }
+
+    #[test]
+    fn an_output_is_the_state_where_no_node_is_exposed() {
+        let own = "[cell.outputs]\nQ = \"A*B + Q*(A+B)\"";
+        assert!(held_c_element(own).is_empty());
+        let internal = "[cell.internal]\nIQ = \"!QN\"\nQN = \"!(A*B + IQ*(A+B))\"\n[cell.outputs]\nQ = \"!QN\"";
+        assert!(held_c_element(internal).is_empty());
+    }
+
+    #[test]
+    fn an_exposed_node_upstream_of_the_output_is_set() {
+        for (expose, set) in [("\"QN\"", "QN"), ("\"IQ\"", "IQ"), ("\"QN\", \"IQ\"", "QN")] {
+            let functions = format!(
+                "expose = [{expose}]\n[cell.internal]\nIQ = \"!QN\"\nQN = \"!(A*B + IQ*(A+B))\"\n\
+                 [cell.outputs]\nQ = \"!QN\""
+            );
+            assert_eq!(
+                held_c_element(&functions),
+                [Symbol::from(set)],
+                "exposing {expose}"
+            );
         }
     }
 
     #[test]
-    fn the_edge_an_output_makes_does_not_identify_the_state_it_starts_from() {
-        // A clock gated by a latch on another clock: GCLK rests low with CLK low whatever EN holds, and
-        // rises with CLK only where EN is high. EN is what the start leaves to state.
-        let src = r#"
-[[cell]]
-name = "GATE"
-inputs = ["CLK", "G", "D"]
-expose = ["EN"]
-[cell.internal]
-EN = "G*D + !G*EN"
-[cell.outputs]
-GCLK = "CLK*EN"
-"#;
-        let cell = analyse_one(src);
-        let cell = cell.arc_view();
-        let rises = |edge: &PinEdge| edge.edge.settled_level();
-        let held = cell.arcs.iter().filter(|arc| {
-            arc.related == "CLK" && rises(&arc.output) && arc.start.value_of("G") == Some(false)
-        });
-        let mut seen = 0;
-        for arc in held {
-            let start = cell.starts.at(&StartRow::transition(cell, arc));
-            let nodes = vec![Symbol::from("EN")];
-            assert_eq!(*start, Start::Open { nodes }, "{arc:?}");
-            seen += 1;
-        }
-        assert!(seen > 0, "CLK drives GCLK up while the latch holds");
-        assert_eq!(outputs(cell).count(), 1);
+    fn an_exposed_node_downstream_of_the_output_is_not_set() {
+        let functions =
+            "expose = [\"W\"]\n[cell.internal]\nW = \"!Q\"\n[cell.outputs]\nQ = \"A*B + Q*(A+B)\"";
+        assert!(held_c_element(functions).is_empty());
     }
 }
